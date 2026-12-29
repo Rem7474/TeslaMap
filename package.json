@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "screenshots": "node scripts/capture-screenshots.mjs"
+    "screenshots": "node scripts/capture-screenshots.mjs",
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "playwright": "^1.49.0"

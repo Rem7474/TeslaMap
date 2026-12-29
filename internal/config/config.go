@@ -9,20 +9,25 @@ import (
 )
 
 type Config struct {
-	Port            string
-	MQTTBroker      string
-	MQTTClientID    string
-	MQTTUsername    string
-	MQTTPassword    string
-	TeslaMateCarID  string
-	DatabasePath    string
-	AdminPassword   string
-	SessionSecret   string
-	RoutingProvider string // "osrm", "openrouteservice", "mapbox"
-	RoutingAPIKey   string
-	MapProvider     string // "cartodb", "mapbox", "maptiler", "stadia"
-	MapAPIKey       string
-	MapTileURL      string
+	Port                         string
+	MQTTBroker                   string
+	MQTTClientID                 string
+	MQTTUsername                 string
+	MQTTPassword                 string
+	TeslaMateCarID               string
+	DatabasePath                 string
+	AdminPassword                string
+	SessionSecret                string
+	RoutingProvider              string // "osrm", "openrouteservice", "mapbox"
+	RoutingAPIKey                string
+	MapProvider                  string // "cartodb", "mapbox", "maptiler", "stadia"
+	MapAPIKey                    string
+	MapTileURL                   string
+	Map3DTilesURL                string // TileJSON of OpenMapTiles vector tiles for the 3D view, "off" to disable
+	MapTerrainURL                string // Terrarium elevation tiles for the 3D relief, "off" to disable
+	CarModelPath                 string // optional .glb drawn instead of the built-in car
+	CarModelTurn                 int    // degrees to turn that model so that it faces forward
+	CarModelCredit               string // author credit shown with the map sources
 	BaseURL                      string
 	SimulationMode               bool
 	PostExpirationGraceHours     int
@@ -45,6 +50,11 @@ func Load() *Config {
 		MapProvider:                  strings.ToLower(getEnv("MAP_PROVIDER", "cartodb")),
 		MapAPIKey:                    getEnv("MAP_API_KEY", ""),
 		MapTileURL:                   os.Getenv("MAP_TILE_URL"),
+		Map3DTilesURL:                getEnv("MAP_3D_TILES_URL", "https://tiles.openfreemap.org/planet"),
+		MapTerrainURL:                getEnv("MAP_TERRAIN_URL", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"),
+		CarModelPath:                 os.Getenv("CAR_MODEL_PATH"),
+		CarModelTurn:                 getEnvInt("CAR_MODEL_TURN", 0),
+		CarModelCredit:               os.Getenv("CAR_MODEL_CREDIT"),
 		BaseURL:                      getEnv("BASE_URL", ""),
 		SimulationMode:               getEnvBool("SIMULATION_MODE", false),
 		PostExpirationGraceHours:     getEnvInt("POST_EXPIRATION_GRACE_HOURS", 2),

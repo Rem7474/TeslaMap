@@ -45,7 +45,7 @@ func (s *Server) handleLogoutAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getMapTileConfig() (string, string, int) {
-	tileURL := "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+	tileURL := "https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
 	attribution := `&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>`
 	maxZoom := 19
 
@@ -53,21 +53,27 @@ func (s *Server) getMapTileConfig() (string, string, int) {
 		tileURL = s.cfg.MapTileURL
 		attribution = `&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>`
 	} else if (s.cfg.MapProvider == "cartodb" || s.cfg.MapProvider == "carto") && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=%s", s.cfg.MapAPIKey)
+		tileURL = fmt.Sprintf("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png?key=%s", s.cfg.MapAPIKey)
 		attribution = `&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>`
 		maxZoom = 19
 	} else if s.cfg.MapProvider == "mapbox" && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}@2x?access_token=%s", s.cfg.MapAPIKey)
+		tileURL = fmt.Sprintf("https://api.mapbox.com/styles/v1/mapbox/light-v11/tiles/256/{z}/{x}/{y}@2x?access_token=%s", s.cfg.MapAPIKey)
 		attribution = `&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>`
 		maxZoom = 22
 	} else if s.cfg.MapProvider == "maptiler" && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=%s", s.cfg.MapAPIKey)
+		tileURL = fmt.Sprintf("https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=%s", s.cfg.MapAPIKey)
 		attribution = `&copy; <a href="https://www.maptiler.com/copyright/">MapTiler</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>`
 		maxZoom = 20
 	} else if s.cfg.MapProvider == "stadia" && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=%s", s.cfg.MapAPIKey)
+		tileURL = fmt.Sprintf("https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png?api_key=%s", s.cfg.MapAPIKey)
 		attribution = `&copy; <a href="https://stadiamaps.com/">Stadia Maps</a>`
 		maxZoom = 20
+	}
+
+	// CARTO watermarks tiles requested without a key: leave the URL empty so that the
+	// client draws the keyless vector map in 2D too
+	if s.cfg.MapTileURL == "" && s.cfg.MapAPIKey == "" && optionalURL(s.cfg.Map3DTilesURL) != "" {
+		return "", "", maxZoom
 	}
 	return tileURL, attribution, maxZoom
 }
@@ -105,6 +111,11 @@ func (s *Server) handleAdminMapPage(w http.ResponseWriter, r *http.Request) {
 		TileURL:            tileURL,
 		Attribution:        attribution,
 		MaxZoom:            maxZoom,
+		VectorURL:          optionalURL(s.cfg.Map3DTilesURL),
+		TerrainURL:         optionalURL(s.cfg.MapTerrainURL),
+		CarModelURL:        s.carModelURL(),
+		CarModelTurn:       s.cfg.CarModelTurn,
+		CarModelCredit:     s.cfg.CarModelCredit,
 		InitialTelemetry:   nil,
 	}
 

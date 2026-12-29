@@ -74,9 +74,10 @@ async function main() {
 
   console.log(`Using share link token: ${token}`);
 
+  // The live map needs WebGL, which headless Chromium provides through SwiftShader
   const browser = await chromium.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
 
   const urlObj = new URL(BASE_URL);
@@ -84,14 +85,14 @@ async function main() {
 
   // Helper for waiting until map tiles and telemetry are loaded
   async function waitForMap(page) {
-    // Wait for the car SVG marker to be attached to the DOM
+    // Wait for the car to be placed on the map
     try {
-      await page.waitForSelector('#car-svg-icon', { timeout: 8000 });
+      await page.waitForFunction(() => window.__tm && window.__tm.heading() !== null, null, { timeout: 15000 });
     } catch {
       // fallback
     }
-    // Give Leaflet tiles and smooth telemetry interpolation 3 seconds to render cleanly
-    await page.waitForTimeout(3000);
+    // Give tiles, buildings and the interpolation time to render
+    await page.waitForTimeout(8000);
   }
 
   // A. Tracking Desktop
@@ -102,7 +103,7 @@ async function main() {
       deviceScaleFactor: 2,
     });
     const pageDesktop = await contextDesktop.newPage();
-    await pageDesktop.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'networkidle' });
+    await pageDesktop.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageDesktop);
     await pageDesktop.screenshot({
       path: path.join(OUTPUT_DIR, 'tracking-desktop.png'),
@@ -119,7 +120,7 @@ async function main() {
       hasTouch: true,
     });
     const pageMobile = await contextMobile.newPage();
-    await pageMobile.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'networkidle' });
+    await pageMobile.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageMobile);
     await pageMobile.screenshot({
       path: path.join(OUTPUT_DIR, 'tracking-mobile.png'),

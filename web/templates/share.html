@@ -2,20 +2,21 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{{.Title}} - Tesla Live</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icons/logo.svg">
+  <meta name="theme-color" content="#ffffff">
   
   <!-- Roboto & Material Symbols -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap">
 
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous"/>
-  
+  <link rel="stylesheet" href="/static/vendor/maplibre-gl.css?v=5.24.2">
+
   <!-- TeslaMap Material 3 Styles -->
-  <link rel="stylesheet" href="/static/css/material3.css?v=1.0.40">
-  <link rel="stylesheet" href="/static/css/map.css?v=1.0.40">
+  <link rel="stylesheet" href="/static/css/material3.css?v=1.1.0">
+  <link rel="stylesheet" href="/static/css/map.css?v=1.1.0">
   <script>
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function(regs) {
@@ -27,20 +28,36 @@
 <body class="{{if .IsEmbed}}embed-mode{{end}}">
 
   {{if not .IsEmbed}}
-  <!-- Floating Language Switcher -->
-  <button type="button" class="m3-chip" id="btn-lang-toggle" style="position: fixed; top: max(16px, env(safe-area-inset-top, 16px)); right: max(16px, env(safe-area-inset-right, 16px)); z-index: 2500; cursor: pointer; padding: 6px 14px; font-weight: 500; box-shadow: var(--md-sys-elevation-2); backdrop-filter: blur(12px); background: rgba(20,23,29,0.88); border: 1px solid var(--md-sys-color-outline-variant);" title="Switch Language">
-    <span class="material-symbols-outlined" style="font-size: 18px; color: var(--md-sys-color-primary);">language</span>
-    <span id="lang-indicator" style="font-weight: 600;">EN</span>
-  </button>
+  {{if eq .Token "admin"}}
+  <a class="map-btn map-back-btn" href="/admin">
+    <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+    <span data-i18n="back_admin">Admin</span>
+  </a>
+  {{end}}
+  <!-- Floating map controls -->
+  <div class="map-controls">
+    <button type="button" class="map-btn" id="btn-lang-toggle" title="Switch Language" aria-label="Switch language">
+      <span class="material-symbols-outlined" aria-hidden="true">language</span>
+      <span id="lang-indicator">EN</span>
+    </button>
+    <button type="button" class="map-btn" id="btn-map-mode" title="2D / 3D" aria-label="2D / 3D" hidden>
+      <span class="material-symbols-outlined" aria-hidden="true">view_in_ar</span>
+      <span class="map-mode-label">2D</span>
+    </button>
+    <button type="button" class="map-btn" id="btn-fullscreen" data-i18n-title="fullscreen" title="Plein écran" aria-label="Plein écran" hidden>
+      <span class="material-symbols-outlined" aria-hidden="true">fullscreen</span>
+    </button>
+  </div>
   {{end}}
 
   <!-- Fullscreen Map -->
   <div id="map"></div>
+  <div class="map-unavailable" id="map-unavailable" data-i18n="map_unavailable">Carte indisponible sur ce navigateur.</div>
 
   <!-- Navigation Re-center Floating Extended FAB -->
   <div id="recenter-bar-container" class="recenter-bar-container">
     <button id="recenter-btn" class="recenter-pill-btn" type="button">
-      <span class="material-symbols-outlined recenter-icon" style="font-size: 22px;">my_location</span>
+      <span class="material-symbols-outlined recenter-icon" aria-hidden="true" style="font-size: 22px;">my_location</span>
       <span data-i18n="recenter">Recentrer</span>
     </button>
   </div>
@@ -64,7 +81,7 @@
 
     <!-- Safe Zone Alert -->
     <div class="safe-zone-alert" id="safe-zone-alert" style="display: none;">
-      <span class="material-symbols-outlined" style="font-size: 22px; color: #93c5fd; flex-shrink: 0;">shield</span>
+      <span class="material-symbols-outlined" aria-hidden="true" style="font-size: 22px; color: var(--md-sys-color-primary); flex-shrink: 0;">shield</span>
       <div id="safe-zone-text">
         <strong data-i18n="private_zone">Zone Privée</strong> : <span data-i18n="private_zone_info">position exacte masquée pour préserver la vie privée.</span>
       </div>
@@ -91,35 +108,37 @@
     </div>
 
     <!-- Progress bar M3 -->
+    <div class="trip-progress">
     <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 6px;">
       <span data-i18n="trip_progress">Progression du trajet</span>
-      <span id="progress-pct" style="font-weight: 600; color: #ffffff;">0%</span>
+      <span id="progress-pct" style="font-weight: 600; color: var(--md-sys-color-on-surface);">0%</span>
     </div>
     <div class="m3-progress-container">
       <div class="m3-progress-bar" id="progress-bar"></div>
+    </div>
     </div>
   </div>
 
   <!-- Pending / Scheduled Link Overlay -->
   <div class="m3-card expired-card" id="pending-card" style="display: {{if .IsPending}}block{{else}}none{{end}};">
-    <span class="material-symbols-outlined expired-icon" style="font-size: 44px; color: var(--md-sys-color-primary);">schedule</span>
-    <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 12px; color: #ffffff;" data-i18n="scheduled_title">Créneau programmé</h2>
+    <span class="material-symbols-outlined expired-icon" aria-hidden="true" style="font-size: 44px; color: var(--md-sys-color-primary);">schedule</span>
+    <h2 style="font-size: 22px; font-weight: 600; margin-bottom: 12px; color: var(--md-sys-color-on-surface);" data-i18n="scheduled_title">Créneau programmé</h2>
     <p style="color: var(--md-sys-color-on-surface-variant); font-size: 14px; line-height: 1.6;">
       <span data-i18n="scheduled_desc">Ce lien de partage s'activera au début du créneau prévu :</span><br>
-      <strong id="pending-starts-at" style="color: #ffffff; font-size: 15px; display: inline-block; margin-top: 8px;">{{.StartsAt}}</strong>
+      <strong id="pending-starts-at" style="color: var(--md-sys-color-on-surface); font-size: 15px; display: inline-block; margin-top: 8px;">{{.StartsAt}}</strong>
     </p>
   </div>
 
   <!-- Expired Link Overlay (Hidden by default or shown if expired & within grace period) -->
   <div class="m3-card expired-card" id="expired-card" style="display: {{if and .IsExpired (not .IsDefinitelyClosed)}}block{{else}}none{{end}};">
-    <span class="material-symbols-outlined expired-icon" style="font-size: 44px; color: var(--md-sys-color-primary);">flag</span>
-    <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 6px; color: #ffffff;" data-i18n="expired_title">Trajet terminé</h2>
+    <span class="material-symbols-outlined expired-icon" aria-hidden="true" style="font-size: 44px; color: var(--md-sys-color-primary);">flag</span>
+    <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 6px; color: var(--md-sys-color-on-surface);" data-i18n="expired_title">Trajet terminé</h2>
     <p style="color: var(--md-sys-color-on-surface-variant); font-size: 13px; line-height: 1.5; margin-bottom: 12px;" data-i18n="expired_desc">
       Ce lien de partage temporaire est arrivé à son terme.
     </p>
 
     <!-- Trip Summary Section -->
-    <div id="trip-summary-section" style="display: none; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px; margin-top: 10px;">
+    <div id="trip-summary-section" style="display: none; border-top: 1px solid var(--md-sys-color-outline-variant); padding-top: 14px; margin-top: 10px;">
       <div style="font-size: 11px; text-transform: uppercase; font-weight: 600; color: var(--md-sys-color-primary); letter-spacing: 0.5px; margin-bottom: 10px;" data-i18n="trip_summary_title">
         Résumé du trajet
       </div>
@@ -146,16 +165,17 @@
 
   <!-- Definitely Closed Link Overlay (> 2 hours post-expiration) -->
   <div class="m3-card expired-card definitely-closed-card" id="closed-card" style="display: {{if .IsDefinitelyClosed}}block{{else}}none{{end}};">
-    <span class="material-symbols-outlined expired-icon" style="font-size: 44px; color: var(--md-sys-color-on-surface-variant);">lock</span>
-    <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 8px; color: #ffffff;" data-i18n="closed_title">Lien définitivement clôturé</h2>
+    <span class="material-symbols-outlined expired-icon" aria-hidden="true" style="font-size: 44px; color: var(--md-sys-color-on-surface-variant);">lock</span>
+    <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 8px; color: var(--md-sys-color-on-surface);" data-i18n="closed_title">Lien définitivement clôturé</h2>
     <p style="color: var(--md-sys-color-on-surface-variant); font-size: 13px; line-height: 1.6;" data-i18n="closed_desc">
       Ce lien de partage est définitivement fermé. Par mesure de confidentialité, le suivi et les données de ce trajet ne sont plus consultables.
     </p>
   </div>
 
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
-  
+  <script src="/static/vendor/maplibre-gl.js?v=5.24.2"></script>
+  <script src="/static/vendor/three.min.js?v=128"></script>
+  {{if .CarModelURL}}<script src="/static/vendor/GLTFLoader.js?v=128"></script>{{end}}
+
   <script>
     window.TESLAMAP_TOKEN = "{{.Token}}";
     window.TESLAMAP_IS_EXPIRED = {{.IsExpired}};
@@ -165,9 +185,19 @@
     window.TESLAMAP_TILE_URL = "{{.TileURL}}";
     window.TESLAMAP_ATTRIBUTION = {{.Attribution}};
     window.TESLAMAP_MAX_ZOOM = {{.MaxZoom}};
+    window.TESLAMAP_VECTOR_URL = "{{.VectorURL}}";
+    window.TESLAMAP_TERRAIN_URL = "{{.TerrainURL}}";
+    window.TESLAMAP_CAR_MODEL_URL = "{{.CarModelURL}}";
+    window.TESLAMAP_CAR_MODEL_TURN = {{.CarModelTurn}};
+    window.TESLAMAP_CAR_MODEL_CREDIT = "{{.CarModelCredit}}";
     window.TESLAMAP_INITIAL_TELEMETRY = {{.InitialTelemetry}};
   </script>
-  <script src="/static/js/i18n.js?v=1.0.40"></script>
-  <script src="/static/js/live_map.js?v=1.0.40"></script>
+  <script src="/static/js/i18n.js?v=1.1.0"></script>
+  <script src="/static/js/motion.js?v=1.1.0"></script>
+  <script src="/static/js/map_style.js?v=1.1.0"></script>
+  <script src="/static/js/car_model.js?v=1.1.0"></script>
+  <script src="/static/js/car3d.js?v=1.1.0"></script>
+  <script src="/static/js/map_view.js?v=1.1.0"></script>
+  <script src="/static/js/live_map.js?v=1.1.0"></script>
 </body>
 </html>

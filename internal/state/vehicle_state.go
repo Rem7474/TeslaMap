@@ -36,6 +36,9 @@ type VehicleState struct {
 	TeslaMateGeofence        string    `json:"teslamate_geofence,omitempty"`
 	TeslaMateGeofenceEnabled bool      `json:"teslamate_geofence_enabled"`
 	UpdatedAt                time.Time `json:"updated_at"`
+	DataSource               string    `json:"data_source,omitempty"` // "mqtt", "mqtt_down" or "simulation"
+	CarModel                 string    `json:"car_model,omitempty"`   // TeslaMate model: "S", "3", "X", "Y"
+	CarColor                 string    `json:"car_color,omitempty"`   // TeslaMate exterior_color
 
 	HasActiveRoute      bool         `json:"has_active_route"`
 	Route               *ActiveRoute `json:"route,omitempty"`
@@ -53,6 +56,8 @@ type PublicTelemetry struct {
 	InSafeZone     bool        `json:"in_safe_zone"`
 	HasActiveRoute bool        `json:"has_active_route"`
 	Destination    string      `json:"destination,omitempty"`
+	CarModel       string      `json:"car_model,omitempty"`
+	CarColor       string      `json:"car_color,omitempty"`
 	ETA            string      `json:"eta,omitempty"`
 	MinutesLeft    int         `json:"minutes_left,omitempty"`
 	DistanceLeftKm float64     `json:"distance_left_km,omitempty"`
@@ -381,6 +386,27 @@ func (sm *StateManager) UpdateLocation(lat, lon, heading, speed float64) {
 	sm.notifySubscribers()
 }
 
+// SetCarAppearance records the model and paint; an empty value leaves the known one
+func (sm *StateManager) SetCarAppearance(model, color string) {
+	sm.mu.Lock()
+	if model != "" {
+		sm.state.CarModel = model
+	}
+	if color != "" {
+		sm.state.CarColor = color
+	}
+	sm.mu.Unlock()
+	sm.notifySubscribers()
+}
+
+// SetDataSource records where the telemetry comes from, shown on the admin page
+func (sm *StateManager) SetDataSource(source string) {
+	sm.mu.Lock()
+	sm.state.DataSource = source
+	sm.mu.Unlock()
+	sm.notifySubscribers()
+}
+
 func (sm *StateManager) UpdateBattery(batteryLevel float64) {
 	sm.mu.Lock()
 	sm.state.BatteryLevel = batteryLevel
@@ -605,6 +631,19 @@ func isPointNearPolyline(lat, lon float64, coords [][]float64, maxDistanceMeters
 	return false
 }
 
+func outsideSafeZones(coords [][]float64, zones []database.SafeZone) [][]float64 {
+	if len(zones) == 0 {
+		return coords
+	}
+	visible := make([][]float64, 0, len(coords))
+	for _, pt := range coords {
+		if len(pt) >= 2 && !geofence.CheckSafeZones(pt[0], pt[1], zones).IsInsideSafeZone {
+			visible = append(visible, pt)
+		}
+	}
+	return visible
+}
+
 // GetPublicTelemetry formats the current state for a shared link recipient
 func (sm *StateManager) GetPublicTelemetry(link *database.SharedLink) PublicTelemetry {
 	sm.mu.RLock()
@@ -629,6 +668,8 @@ func (sm *StateManager) GetPublicTelemetry(link *database.SharedLink) PublicTele
 		Heading:        st.Heading,
 		InSafeZone:     inSafeZone,
 		HasActiveRoute: st.HasActiveRoute,
+		CarModel:       st.CarModel,
+		CarColor:       st.CarColor,
 		UpdatedAt:      st.UpdatedAt.Format(time.RFC3339),
 	}
 
@@ -733,8 +774,10 @@ func (sm *StateManager) GetPublicTelemetry(link *database.SharedLink) PublicTele
 			res.ProgressPct = math.Round(pct)
 		}
 
-		if len(st.Route.Coordinates) > 0 {
-			res.Coordinates = st.Route.Coordinates
+		// The route starts where the car was when it was computed (often home):
+		// nothing of it that lies in a protected zone leaves the server
+		if !inSafeZone {
+			res.Coordinates = outsideSafeZones(st.Route.Coordinates, safeZones)
 		}
 	}
 
