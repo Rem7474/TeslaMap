@@ -83,6 +83,10 @@ async function main() {
   const urlObj = new URL(BASE_URL);
   const cookieDomain = urlObj.hostname;
 
+  // A screenshot waits for the frames still being drawn, well over Playwright's default
+  // 30 s on a CI runner while the camera finishes turning.
+  const SHOT_TIMEOUT = 240000;
+
   // Software rendering draws about one frame a second, so the lines trail behind a moving
   // car. Each page stops listening after a few seconds to let the map catch up.
   async function freezeTelemetry(context) {
@@ -129,6 +133,7 @@ async function main() {
     await pageDesktop.screenshot({
       path: path.join(OUTPUT_DIR, 'tracking-desktop.png'),
       fullPage: false,
+      timeout: SHOT_TIMEOUT,
     });
     await contextDesktop.close();
 
@@ -147,6 +152,7 @@ async function main() {
     await pageMobile.screenshot({
       path: path.join(OUTPUT_DIR, 'tracking-mobile.png'),
       fullPage: false,
+      timeout: SHOT_TIMEOUT,
     });
     await contextMobile.close();
   }
@@ -172,6 +178,7 @@ async function main() {
   await pageAdminDesktop.screenshot({
     path: path.join(OUTPUT_DIR, 'admin-desktop.png'),
     fullPage: false,
+    timeout: SHOT_TIMEOUT,
   });
   await contextAdminDesktop.close();
 
@@ -198,6 +205,7 @@ async function main() {
   await pageAdminMobile.screenshot({
     path: path.join(OUTPUT_DIR, 'admin-mobile.png'),
     fullPage: false,
+    timeout: SHOT_TIMEOUT,
   });
   await contextAdminMobile.close();
 
