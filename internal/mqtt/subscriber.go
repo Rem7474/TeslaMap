@@ -46,6 +46,7 @@ func (s *Subscriber) Start() error {
 
 	opts.OnConnect = func(c paho.Client) {
 		log.Println("[MQTT] Connected to broker:", s.cfg.MQTTBroker)
+		s.stateManager.SetDataSource("mqtt")
 		topic := fmt.Sprintf("teslamate/cars/%s/#", s.cfg.TeslaMateCarID)
 		if token := c.Subscribe(topic, 0, s.handleMessage); token.Wait() && token.Error() != nil {
 			log.Printf("[MQTT] Failed to subscribe to %s: %v\n", topic, token.Error())
@@ -56,8 +57,10 @@ func (s *Subscriber) Start() error {
 
 	opts.OnConnectionLost = func(c paho.Client, err error) {
 		log.Printf("[MQTT] Connection lost: %v\n", err)
+		s.stateManager.SetDataSource("mqtt_down")
 	}
 
+	s.stateManager.SetDataSource("mqtt_down")
 	s.client = paho.NewClient(opts)
 	token := s.client.Connect()
 	if token.WaitTimeout(5 * time.Second) && token.Error() != nil {
@@ -110,6 +113,10 @@ func (s *Subscriber) handleMessage(client paho.Client, msg paho.Message) {
 		}
 	case "state":
 		s.stateManager.UpdateState(payload)
+	case "model":
+		s.stateManager.SetCarAppearance(payload, "")
+	case "exterior_color":
+		s.stateManager.SetCarAppearance("", payload)
 	case "geofence":
 		s.stateManager.UpdateTeslaMateGeofence(payload)
 	case "location":

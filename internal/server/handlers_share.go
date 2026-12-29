@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"teslamap/internal/state"
@@ -57,48 +58,21 @@ func (s *Server) handleShareView(w http.ResponseWriter, r *http.Request) {
 		title = link.Label
 	}
 
-	tileURL := "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-	attribution := `&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>`
-	maxZoom := 19
+	tileURL, attribution, maxZoom := s.getMapTileConfig()
 
-	if s.cfg.MapTileURL != "" {
-		tileURL = s.cfg.MapTileURL
-		attribution = `&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>`
-	} else if (s.cfg.MapProvider == "cartodb" || s.cfg.MapProvider == "carto") && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=%s", s.cfg.MapAPIKey)
-		attribution = `&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>`
-		maxZoom = 19
-	} else if s.cfg.MapProvider == "mapbox" && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://api.mapbox.com/styles/v1/mapbox/dark-v11/tiles/256/{z}/{x}/{y}@2x?access_token=%s", s.cfg.MapAPIKey)
-		attribution = `&copy; <a href="https://www.mapbox.com/about/maps/">Mapbox</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>`
-		maxZoom = 22
-	} else if s.cfg.MapProvider == "maptiler" && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://api.maptiler.com/maps/streets-v2-dark/{z}/{x}/{y}.png?key=%s", s.cfg.MapAPIKey)
-		attribution = `&copy; <a href="https://www.maptiler.com/copyright/">MapTiler</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>`
-		maxZoom = 20
-	} else if s.cfg.MapProvider == "stadia" && s.cfg.MapAPIKey != "" {
-		tileURL = fmt.Sprintf("https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png?api_key=%s", s.cfg.MapAPIKey)
-		attribution = `&copy; <a href="https://stadiamaps.com/">Stadia Maps</a>`
-		maxZoom = 20
-	}
-
+	// What the page starts with. A scheduled link reveals nothing before its window, and an
+	// expired one only shows what was recorded while it was valid, never the current position.
 	var initialTelemetry *state.PublicTelemetry
-	if link != nil && !isDefinitelyClosed {
-		if link.IsExpired() && link.LastTelemetry != "" {
-			var t state.PublicTelemetry
-			if err := json.Unmarshal([]byte(link.LastTelemetry), &t); err == nil {
-				initialTelemetry = &t
-			}
-		}
-		if initialTelemetry == nil {
-			t := s.stateManager.GetPublicTelemetry(link)
+	switch {
+	case isDefinitelyClosed || isPending:
+	case isExpired:
+		var t state.PublicTelemetry
+		if link.LastTelemetry != "" && json.Unmarshal([]byte(link.LastTelemetry), &t) == nil {
 			initialTelemetry = &t
-			if link.IsExpired() {
-				if b, err := json.Marshal(t); err == nil {
-					_ = s.db.SaveLinkLastTelemetry(link.Token, string(b))
-				}
-			}
 		}
+	default:
+		t := s.stateManager.GetPublicTelemetry(link)
+		initialTelemetry = &t
 	}
 
 	s.renderShareView(w, MapViewData{
@@ -112,8 +86,29 @@ func (s *Server) handleShareView(w http.ResponseWriter, r *http.Request) {
 		TileURL:            tileURL,
 		Attribution:        attribution,
 		MaxZoom:            maxZoom,
+		VectorURL:          optionalURL(s.cfg.Map3DTilesURL),
+		TerrainURL:         optionalURL(s.cfg.MapTerrainURL),
+		CarModelURL:        s.carModelURL(),
+		CarModelTurn:       s.cfg.CarModelTurn,
+		CarModelCredit:     s.cfg.CarModelCredit,
 		InitialTelemetry:   initialTelemetry,
 	})
+}
+
+// carModelURL is where the optional user-supplied .glb is served, empty without one
+func (s *Server) carModelURL() string {
+	if s.cfg.CarModelPath == "" {
+		return ""
+	}
+	return "/car-model.glb"
+}
+
+// optionalURL lets "off" disable a map source
+func optionalURL(u string) string {
+	if strings.EqualFold(u, "off") {
+		return ""
+	}
+	return u
 }
 
 type MapViewData struct {
@@ -127,6 +122,11 @@ type MapViewData struct {
 	TileURL            string
 	Attribution        string
 	MaxZoom            int
+	VectorURL          string
+	TerrainURL         string
+	CarModelURL        string
+	CarModelTurn       int
+	CarModelCredit     string
 	InitialTelemetry   *state.PublicTelemetry
 }
 
@@ -156,6 +156,7 @@ func (s *Server) handleSSEStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Accel-Buffering", "no")
 
 	// Validate link
+	var lastSent []byte // last telemetry this viewer received, kept as the snapshot of an expired link
 	link, err := s.db.GetSharedLinkByToken(token)
 	if err != nil || link == nil || link.IsExpired() {
 		fmt.Fprintf(w, "event: expired\ndata: {}\n\n")
@@ -174,6 +175,7 @@ func (s *Server) handleSSEStream(w http.ResponseWriter, r *http.Request) {
 		// Send initial snapshot
 		initialData := s.stateManager.GetPublicTelemetry(link)
 		if b, err := json.Marshal(initialData); err == nil {
+			lastSent = b
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			flusher.Flush()
 		}
@@ -200,6 +202,9 @@ func (s *Server) handleSSEStream(w http.ResponseWriter, r *http.Request) {
 			// Check expiration & activation
 			link, err := s.db.GetSharedLinkByToken(token)
 			if err != nil || link == nil || link.IsExpired() {
+				if link != nil && link.LastTelemetry == "" && lastSent != nil {
+					_ = s.db.SaveLinkLastTelemetry(token, string(lastSent))
+				}
 				fmt.Fprintf(w, "event: expired\ndata: {}\n\n")
 				flusher.Flush()
 				return
@@ -215,6 +220,7 @@ func (s *Server) handleSSEStream(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 
+			lastSent = b
 			fmt.Fprintf(w, "data: %s\n\n", b)
 			flusher.Flush()
 		}

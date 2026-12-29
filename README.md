@@ -7,7 +7,7 @@
 
 **TeslaMap** is a lightweight, self-contained **Go** application that lets you share the real-time location, navigation route, estimated arrival time (ETA), and trip progress of your **Tesla** connected to **TeslaMate**, using **secure, ephemeral URLs**.
 
-Built with a sleek **Material Design 3 (M3)** dark interface optimized for smartphones and automotive telemetry.
+The interface follows the white and grey look of the Tesla touchscreen, turns dark after sunset, and is optimized for smartphones.
 
 ---
 
@@ -38,6 +38,12 @@ Built with a sleek **Material Design 3 (M3)** dark interface optimized for smart
 - **Privacy & Geofencing (Safe Zones)**:
   - Define custom protected zones (e.g. Home, Work) with an adjustable radius in meters.
   - Exact GPS coordinates and live speed are automatically masked while the vehicle is inside a safe zone.
+  - No part of the planned route inside a safe zone is sent to viewers.
+  - Scheduled links reveal no position before their window; revoked links never show the current one.
+- **3D live map**:
+  - Buildings, relief, sky and lighting that follow the real position of the sun (day, dusk, night).
+  - A Model 3 or Model Y body in your paint colour, as reported by TeslaMate (`model`, `exterior_color`).
+  - Chase camera, one tap to switch to a 2D top view, and full screen.
 - **Route Tracking & Dynamic Progress**:
   - Automatically fetches destination details from Tesla in-car GPS navigation (`active_route`).
   - Computes and plots the route polyline via **OpenRouteService**, **Mapbox Directions**, or **OSRM** with smart caching.
@@ -45,8 +51,8 @@ Built with a sleek **Material Design 3 (M3)** dark interface optimized for smart
 - **Full Internationalization (i18n)**:
   - Built-in English and French translations.
   - Automatic language detection based on browser settings, with manual toggle.
-- **Material Design 3 UI**:
-  - Mobile-first public view with retractable Bottom Sheet and smooth heading rotation for the vehicle icon.
+- **Interface**:
+  - Mobile-first public view with a bottom sheet that only shows what is known (no empty fields in free driving).
   - Responsive admin panel with live vehicle status cards, link management, and safe zone controls.
 - **Single Static Binary**:
   - Frontend assets (HTML, CSS, JS, SVG icons) embedded directly via `go:embed`.
@@ -129,9 +135,14 @@ docker compose up -d teslamap
 | `SESSION_SECRET` | Secret key for signed session cookies | *(randomly generated)* |
 | `ROUTING_PROVIDER` | Routing engine (`openrouteservice`, `mapbox`, `osrm`) | `osrm` |
 | `ROUTING_API_KEY` | API key for OpenRouteService or Mapbox (`pk.xxx`) | *(empty)* |
-| `MAP_PROVIDER` | Map tiles provider (`cartodb`, `mapbox`, `maptiler`, `stadia`) | `cartodb` |
-| `MAP_API_KEY` | API key for Mapbox, MapTiler, or Stadia tiles (auto-detected if `ROUTING_API_KEY` is a Mapbox key) | *(empty)* |
-| `MAP_TILE_URL` | Custom Leaflet tile template URL (optional) | *(empty)* |
+| `MAP_PROVIDER` | Raster tiles for the 2D view (`cartodb`, `mapbox`, `maptiler`, `stadia`), used when a key is set | `cartodb` |
+| `MAP_API_KEY` | API key for the 2D tile provider (auto-detected if `ROUTING_API_KEY` is a Mapbox key). Without it, 2D draws the keyless vector map | *(empty)* |
+| `MAP_TILE_URL` | Custom raster tile URL template for the 2D view (optional) | *(empty)* |
+| `MAP_3D_TILES_URL` | TileJSON of OpenMapTiles vector tiles for the 3D view, `off` to disable | `https://tiles.openfreemap.org/planet` |
+| `MAP_TERRAIN_URL` | Terrarium elevation tiles for the relief, `off` to disable | AWS Terrain Tiles |
+| `CAR_MODEL_PATH` | A `.glb` file drawn instead of the built-in car (no Draco compression) | *(empty)* |
+| `CAR_MODEL_TURN` | Degrees to rotate that model if it does not face forward (e.g. `180`) | `0` |
+| `CAR_MODEL_CREDIT` | Author credit shown on the map, required by CC-BY models | *(empty)* |
 | `SIMULATION_MODE` | Enable simulated vehicle driving | `false` |
 
 ---
@@ -141,10 +152,17 @@ docker compose up -d teslamap
 ```bash
 # Run unit and integration test suite
 go test -v -race ./...
+npm test
 
 # Build standalone binary
 go build -ldflags="-s -w" -o bin/teslamap ./cmd/teslamap
 ```
+
+---
+
+## 🗺️ Map data and libraries
+
+Vector tiles from [OpenFreeMap](https://openfreemap.org) (© OpenMapTiles, data © OpenStreetMap contributors), elevation from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Viewers' browsers request these tiles directly, so these services see which area is being watched. [MapLibre GL JS](https://maplibre.org) (BSD-3-Clause) and [three.js](https://threejs.org) (MIT) are embedded in the binary.
 
 ---
 

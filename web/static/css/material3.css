@@ -2,73 +2,71 @@
 
 :root {
   /* ========================================================================
-     Material Design 3 (Material You) Dark Theme Tokens
+     Colour tokens - white and grey, after the Tesla touchscreen
      ======================================================================== */
 
-  /* Primary */
-  --md-sys-color-primary: #80c4ff;
-  --md-sys-color-on-primary: #003355;
-  --md-sys-color-primary-container: #004b77;
-  --md-sys-color-on-primary-container: #cbe6ff;
-  
-  /* Brand Accent: Tesla Red */
+  color-scheme: light;
+
+  /* Primary: Tesla blue */
+  --md-sys-color-primary: #3e6ae1;
+  --md-sys-color-primary-hover: #3457b1;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #e9effc;
+  --md-sys-color-on-primary-container: #1f3f9e;
+
+  /* Brand accent, kept for the logo and the car */
   --md-sys-color-tesla: #e82127;
-  --md-sys-color-tesla-container: #470d0f;
+  --md-sys-color-tesla-container: #fdecec;
   --md-sys-color-on-tesla: #ffffff;
-  --md-sys-color-on-tesla-container: #ffdad9;
+  --md-sys-color-on-tesla-container: #a1151a;
 
   /* Secondary */
-  --md-sys-color-secondary: #b8c8d8;
-  --md-sys-color-on-secondary: #23323f;
-  --md-sys-color-secondary-container: #3a4856;
-  --md-sys-color-on-secondary-container: #d4e4f5;
-
-  /* Tertiary */
-  --md-sys-color-tertiary: #d0c0e8;
-  --md-sys-color-on-tertiary: #362b4b;
-  --md-sys-color-tertiary-container: #4d3f63;
-  --md-sys-color-on-tertiary-container: #ecdcfd;
+  --md-sys-color-secondary: #5c5e62;
+  --md-sys-color-on-secondary: #ffffff;
+  --md-sys-color-secondary-container: #ececee;
+  --md-sys-color-secondary-container-hover: #e0e0e3;
+  --md-sys-color-on-secondary-container: #393c41;
 
   /* Error */
-  --md-sys-color-error: #ffb4ab;
-  --md-sys-color-error-container: #93000a;
-  --md-sys-color-on-error: #690005;
-  --md-sys-color-on-error-container: #ffdad6;
+  --md-sys-color-error: #c02a2a;
+  --md-sys-color-error-container: #fdecec;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-on-error-container: #8c1d1d;
 
-  /* Background & Surface */
-  --md-sys-color-background: #0f1115;
-  --md-sys-color-on-background: #e2e2e6;
-  
-  --md-sys-color-surface: #13161c;
-  --md-sys-color-on-surface: #e2e2e6;
-  --md-sys-color-surface-variant: #252830;
-  --md-sys-color-on-surface-variant: #c4c6d0;
-
-  /* Tonal Surface Containers (M3 Elevation in Dark Theme) */
-  --md-sys-color-surface-container-lowest: #0a0b0e;
-  --md-sys-color-surface-container-low: #15181f;
-  --md-sys-color-surface-container: #1b1e26;
-  --md-sys-color-surface-container-high: #242833;
-  --md-sys-color-surface-container-highest: #2e3340;
+  /* Background & surfaces */
+  --md-sys-color-background: #f4f4f4;
+  --md-sys-color-on-background: #171a20;
+  --md-sys-color-surface: #ffffff;
+  --md-sys-color-on-surface: #171a20;
+  --md-sys-color-surface-variant: #e8e8ea;
+  --md-sys-color-on-surface-variant: #5c5e62;
+  --md-sys-color-surface-container-lowest: #ffffff;
+  --md-sys-color-surface-container-low: #fafafa;
+  --md-sys-color-surface-container: #ffffff;
+  --md-sys-color-surface-container-high: #f4f4f4;
+  --md-sys-color-surface-container-highest: #ececee;
 
   /* Outline */
-  --md-sys-color-outline: #8c909e;
-  --md-sys-color-outline-variant: #3a3e4c;
+  --md-sys-color-outline: #8e8f94;
+  --md-sys-color-outline-variant: #e2e3e5;
 
-  /* Semantic Alerts */
-  --md-sys-color-success: #4ade80;
-  --md-sys-color-success-container: #0d381e;
-  --md-sys-color-on-success-container: #86efac;
-  --md-sys-color-warning: #facc15;
-  --md-sys-color-warning-container: #423200;
-  --md-sys-color-on-warning-container: #fef08a;
+  /* Semantic alerts */
+  --md-sys-color-success: #12a150;
+  --md-sys-color-success-container: #e6f5ec;
+  --md-sys-color-on-success-container: #0b6b36;
+  --md-sys-color-warning: #d98e04;
+  --md-sys-color-warning-container: #fdf2dc;
+  --md-sys-color-on-warning-container: #7a5000;
+
+  /* Translucent panels floating over the map */
+  --tm-panel: rgba(255, 255, 255, 0.94);
 
   /* Elevation Shadows */
-  --md-sys-elevation-1: 0 1px 3px 1px rgba(0, 0, 0, 0.35), 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  --md-sys-elevation-2: 0 2px 6px 2px rgba(0, 0, 0, 0.4), 0 1px 2px 0 rgba(0, 0, 0, 0.35);
-  --md-sys-elevation-3: 0 4px 12px 3px rgba(0, 0, 0, 0.45), 0 1px 3px 0 rgba(0, 0, 0, 0.35);
-  --md-sys-elevation-4: 0 8px 24px 4px rgba(0, 0, 0, 0.55), 0 2px 6px 0 rgba(0, 0, 0, 0.4);
-  --md-sys-elevation-5: 0 12px 36px 6px rgba(0, 0, 0, 0.65), 0 4px 12px 0 rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-1: 0 1px 2px rgba(23, 26, 32, 0.06), 0 1px 3px rgba(23, 26, 32, 0.08);
+  --md-sys-elevation-2: 0 2px 8px rgba(23, 26, 32, 0.12);
+  --md-sys-elevation-3: 0 6px 20px rgba(23, 26, 32, 0.14);
+  --md-sys-elevation-4: 0 10px 32px rgba(23, 26, 32, 0.18);
+  --md-sys-elevation-5: 0 16px 44px rgba(23, 26, 32, 0.22);
 
   /* Shape Radii */
   --md-shape-none: 0px;
@@ -81,6 +79,41 @@
 
   /* Typography */
   --font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+}
+
+body.theme-night {
+  color-scheme: dark;
+  --md-sys-color-primary: #6d93f5;
+  --md-sys-color-primary-hover: #86a6f7;
+  --md-sys-color-on-primary: #0b1020;
+  --md-sys-color-primary-container: #243357;
+  --md-sys-color-on-primary-container: #d7e2ff;
+  --md-sys-color-secondary-container: #34363b;
+  --md-sys-color-secondary-container-hover: #3f4147;
+  --md-sys-color-on-secondary-container: #e6e7e9;
+  --md-sys-color-error: #ff8a80;
+  --md-sys-color-background: #171a20;
+  --md-sys-color-on-background: #eeeff1;
+  --md-sys-color-surface: #222429;
+  --md-sys-color-on-surface: #eeeff1;
+  --md-sys-color-surface-variant: #393c41;
+  --md-sys-color-on-surface-variant: #a7a9ae;
+  --md-sys-color-surface-container: #222429;
+  --md-sys-color-surface-container-high: #2c2e33;
+  --md-sys-color-surface-container-highest: #36383e;
+  --md-sys-color-outline: #7c7e84;
+  --md-sys-color-outline-variant: #3b3d42;
+  --md-sys-color-success: #3ecf7a;
+  --md-sys-color-success-container: #173526;
+  --md-sys-color-on-success-container: #a5e8c1;
+  --md-sys-color-warning: #f2b02e;
+  --md-sys-color-warning-container: #3d3015;
+  --md-sys-color-on-warning-container: #fadc9a;
+  --tm-panel: rgba(34, 36, 41, 0.94);
+  --md-sys-elevation-2: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --md-sys-elevation-3: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --md-sys-elevation-4: 0 10px 32px rgba(0, 0, 0, 0.55);
+  color: var(--md-sys-color-on-background);
 }
 
 * {
@@ -257,7 +290,7 @@ body {
 }
 
 .m3-button-filled:hover {
-  background-color: #9cd3ff;
+  background-color: var(--md-sys-color-primary-hover);
   box-shadow: var(--md-sys-elevation-2);
 }
 
@@ -268,20 +301,18 @@ body {
 }
 
 .m3-button-tonal:hover {
-  background-color: #465566;
+  background-color: var(--md-sys-color-secondary-container-hover);
   box-shadow: var(--md-sys-elevation-1);
 }
 
-/* Brand Accent: Tesla Red */
+/* Main action of a screen */
 .m3-button-tesla {
-  background-color: var(--md-sys-color-tesla);
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(232, 33, 39, 0.35);
+  background-color: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
 }
 
 .m3-button-tesla:hover {
-  background-color: #f12c32;
-  box-shadow: 0 4px 14px rgba(232, 33, 39, 0.5);
+  background-color: var(--md-sys-color-primary-hover);
 }
 
 /* Outlined Button */
@@ -292,7 +323,7 @@ body {
 }
 
 .m3-button-outlined:hover {
-  background-color: rgba(128, 196, 255, 0.08);
+  background-color: rgba(62, 106, 225, 0.08);
   border-color: var(--md-sys-color-primary);
 }
 
@@ -304,7 +335,7 @@ body {
 }
 
 .m3-button-text:hover {
-  background-color: rgba(128, 196, 255, 0.08);
+  background-color: rgba(62, 106, 225, 0.08);
 }
 
 /* Destructive / Error Buttons */
@@ -313,7 +344,7 @@ body {
 }
 
 .m3-button-danger:hover {
-  background-color: rgba(255, 180, 171, 0.1);
+  background-color: rgba(192, 42, 42, 0.08);
 }
 
 .m3-button-danger-filled {
@@ -323,8 +354,7 @@ body {
 }
 
 .m3-button-danger-filled:hover {
-  background-color: #ffc2ba;
-  box-shadow: 0 4px 14px rgba(255, 180, 171, 0.35);
+  background-color: #a32222;
 }
 
 /* Icon Button */
@@ -344,7 +374,7 @@ body {
 }
 
 .m3-icon-button:hover {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--md-sys-color-surface-container-highest);
   color: var(--md-sys-color-on-surface);
 }
 
@@ -371,13 +401,13 @@ body {
 .m3-chip-success {
   background: var(--md-sys-color-success-container);
   color: var(--md-sys-color-on-success-container);
-  border-color: rgba(74, 222, 128, 0.3);
+  border-color: transparent;
 }
 
 .m3-chip-warning {
   background: var(--md-sys-color-warning-container);
   color: var(--md-sys-color-on-warning-container);
-  border-color: rgba(250, 204, 21, 0.35);
+  border-color: transparent;
 }
 
 .m3-chip-warning .pulse-dot {
@@ -387,17 +417,18 @@ body {
 .m3-chip-error {
   background: var(--md-sys-color-error-container);
   color: var(--md-sys-color-error);
-  border-color: rgba(255, 180, 171, 0.35);
+  border-color: transparent;
 }
 
 .m3-chip-error .pulse-dot {
-  background-color: #f87171;
+  background-color: var(--md-sys-color-error);
 }
 
 /* ========================================================================
    Material 3 Form Fields (Outlined Text Field)
    ======================================================================== */
 .m3-field {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -412,6 +443,7 @@ body {
 }
 
 .m3-input, .m3-select {
+  min-width: 0;
   height: 48px;
   background: var(--md-sys-color-surface-container-high);
   border: 1px solid var(--md-sys-color-outline-variant);
@@ -444,7 +476,7 @@ body {
   padding: 12px 0;
   user-select: none;
   cursor: pointer;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
 .m3-switch-container:last-child {
@@ -516,7 +548,7 @@ body {
 .m3-progress-bar {
   height: 100%;
   width: 0%;
-  background: linear-gradient(90deg, #3b82f6, #60a5fa);
+  background: var(--md-sys-color-primary);
   border-radius: var(--md-shape-full);
   transition: width 0.8s cubic-bezier(0.2, 0, 0, 1);
 }
@@ -527,7 +559,7 @@ body {
 .m3-dialog-backdrop {
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.68);
+  background: rgba(23, 26, 32, 0.45);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
@@ -536,12 +568,14 @@ body {
   z-index: 2000;
   padding: 16px;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1);
+  transition: opacity 0.25s cubic-bezier(0.2, 0, 0, 1), visibility 0.25s;
 }
 
 .m3-dialog-backdrop.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
 }
 
@@ -584,8 +618,8 @@ body {
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%) translateY(100px);
-  background: #e2e2e9;
-  color: #1a1d24;
+  background: #171a20;
+  color: #ffffff;
   padding: 12px 20px;
   border-radius: var(--md-shape-sm);
   font-size: 14px;
@@ -620,4 +654,30 @@ body {
   display: inline-block;
   animation: pulseGlow 2s infinite ease-in-out;
   flex-shrink: 0;
+}
+
+.lang-toggle-btn.active {
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--md-sys-elevation-1);
+}
+
+.lang-toggle-btn:not(.active) {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: 2px;
+}
+
+a.m3-button {
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }

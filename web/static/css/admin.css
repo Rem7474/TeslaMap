@@ -36,7 +36,7 @@
   font-weight: 600;
   letter-spacing: 0.5px;
   background: var(--md-sys-color-tesla-container);
-  color: #ff8a8d;
+  color: var(--md-sys-color-on-tesla-container);
   padding: 2px 8px;
   border-radius: var(--md-shape-full);
 }
@@ -128,7 +128,7 @@
   line-height: 28px;
   font-weight: 600;
   letter-spacing: 0;
-  color: #ffffff;
+  color: var(--md-sys-color-on-surface);
   word-break: break-word;
   overflow-wrap: anywhere;
 }
@@ -141,7 +141,7 @@
   border-radius: var(--md-shape-md);
   overflow: hidden;
   border: 1px solid var(--md-sys-color-outline-variant);
-  background: #0b0d11;
+  background: var(--md-sys-color-surface-container-high);
 }
 
 @media (max-width: 800px) {
@@ -166,11 +166,11 @@
   width: 36px;
   height: 36px;
   border-radius: var(--md-shape-sm);
-  background: rgba(20, 24, 32, 0.9);
+  background: var(--tm-panel);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #ffffff;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  color: var(--md-sys-color-on-surface);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -181,7 +181,7 @@
 }
 
 .admin-map-expand-btn:hover {
-  background: rgba(35, 42, 56, 0.98);
+  background: var(--md-sys-color-surface);
   border-color: var(--md-sys-color-primary);
   color: var(--md-sys-color-primary);
   transform: scale(1.05);
@@ -308,7 +308,7 @@
   align-items: center;
   gap: 12px;
   background: var(--md-sys-color-success-container);
-  border: 1px solid rgba(74, 222, 128, 0.35);
+  border: 1px solid transparent;
   border-radius: var(--md-shape-md);
   padding: 14px 18px;
   margin-bottom: 14px;
@@ -495,4 +495,16 @@
   .teslamate-sync-banner-action {
     align-self: flex-end;
   }
+}
+
+.status-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.status-card-actions a {
+  text-decoration: none;
+  gap: 6px;
 }

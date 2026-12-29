@@ -17,6 +17,8 @@ type waypoint struct {
 // StartTripSimulator runs a realistic driving loop
 func StartTripSimulator(sm *state.StateManager) {
 	log.Println("[Simulator] Starting driving simulation mode...")
+	sm.SetDataSource("simulation")
+	sm.SetCarAppearance("3", "PearlWhite")
 
 	// Waypoints along A6 from Paris towards Fontainebleau
 	waypoints := []waypoint{

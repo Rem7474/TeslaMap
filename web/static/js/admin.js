@@ -125,8 +125,25 @@
     }
   }
 
+  // Where the telemetry really comes from: broker, simulator, or a lost server connection
+  function renderSource(source) {
+    const chip = document.getElementById('source-chip');
+    const text = document.getElementById('source-chip-text');
+    if (!chip || !text) return;
+    const [key, style] = {
+      mqtt: ['mqtt_connected', 'm3-chip-success'],
+      mqtt_down: ['mqtt_down', 'm3-chip-error'],
+      simulation: ['simulation', 'm3-chip-warning']
+    }[source] || ['reconnecting', 'm3-chip-warning'];
+    chip.className = 'm3-chip navbar-chip ' + style;
+    chip.title = I18n.t(key);
+    text.setAttribute('data-i18n', key);
+    text.textContent = I18n.t(key);
+  }
+
   function renderStatus(data) {
     if (!data) return;
+    renderSource(data.data_source);
     if (elCarState) {
       const stateMap = {
         driving: I18n.t('driving'),
@@ -196,7 +213,7 @@
       } catch (err) {
         console.error("Failed to toggle TeslaMate geofence setting", err);
         elSwitchTmGeofences.checked = !enabled;
-        showToast("Erreur lors de la mise à jour");
+        showToast(I18n.t('action_failed'));
       }
     });
   }
@@ -220,7 +237,11 @@
     }
 
     const now = new Date();
-    elLinksContainer.innerHTML = links.map(link => {
+    const rank = link => {
+      if (!link.is_active || (link.expires_at && new Date(link.expires_at) < now)) return 2;
+      return link.starts_at && new Date(link.starts_at) > now ? 1 : 0;
+    };
+    elLinksContainer.innerHTML = [...links].sort((a, b) => rank(a) - rank(b)).map(link => {
       const isPending = link.starts_at && new Date(link.starts_at) > now;
       const isExpired = !link.is_active || (link.expires_at && new Date(link.expires_at) < now);
       const fullUrl = window.location.origin + '/share/' + link.token;
@@ -266,6 +287,10 @@
                 <span class="material-symbols-outlined" style="font-size: 18px;">content_copy</span>
                 <span>${I18n.t('copy_url')}</span>
               </button>
+              <a class="m3-button m3-button-tonal" href="${fullUrl}" target="_blank" rel="noopener">
+                <span class="material-symbols-outlined" style="font-size: 18px;">open_in_new</span>
+                <span>${I18n.t('open_link')}</span>
+              </a>
               <button class="m3-button m3-button-text m3-button-danger" onclick="TeslaAdmin.revokeLink(${link.id})">
                 <span class="material-symbols-outlined" style="font-size: 18px;">block</span>
                 <span>${I18n.t('revoke')}</span>
@@ -317,7 +342,6 @@
         </button>
       </div>
     `).join('');
-    updateAdminMapZones(zones);
   }
 
   function escapeHtml(str) {
@@ -409,11 +433,11 @@
         payload.duration_minutes = selectedDuration;
       } else {
         if (!inputStartsAt.value || !inputExpiresAt.value) {
-          showToast(I18n.getLang() === 'fr' ? "Veuillez sélectionner l'heure de début et de fin du créneau." : "Please select start and end time for the slot.");
+          showToast(I18n.t('err_slot_missing'));
           return;
         }
         if (new Date(inputExpiresAt.value) <= new Date(inputStartsAt.value)) {
-          showToast(I18n.getLang() === 'fr' ? "L'heure de fin doit être postérieure à l'heure de début." : "End time must be after start time.");
+          showToast(I18n.t('err_slot_order'));
           return;
         }
         payload.starts_at = inputStartsAt.value;
@@ -429,14 +453,14 @@
         if (res.ok) {
           const newLink = await res.json();
           elModal.classList.remove('open');
+          let copied = false;
           if (newLink && newLink.token) {
-            const fullUrl = window.location.origin + '/share/' + newLink.token;
-            await copyToClipboard(fullUrl);
+            copied = await copyToClipboard(window.location.origin + '/share/' + newLink.token);
           }
-          showToast(I18n.t('link_created'));
-          loadLinks();
+          showToast(I18n.t(copied ? 'link_created' : 'link_created_only'));
+          await loadLinks();
         } else {
-          showToast(I18n.getLang() === 'fr' ? "Erreur lors de la création du lien." : "Error creating share link.");
+          showToast(I18n.t('action_failed'));
         }
       } catch (e) {
         console.error("Create link error", e);
@@ -530,7 +554,7 @@
         if (res.ok) {
           if (elZoneModal) elZoneModal.classList.remove('open');
           showToast(I18n.t('zone_saved'));
-          loadZones();
+          await loadZones();
         } else {
           showToast(I18n.t('err_zone_gps'));
         }
@@ -539,6 +563,16 @@
       }
     });
   }
+
+  // Escape closes the open dialog
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    if (elConfirmModal && elConfirmModal.classList.contains('open')) {
+      elConfirmCancelBtn.click();
+      return;
+    }
+    [elModal, elZoneModal].forEach(modal => modal && modal.classList.remove('open'));
+  });
 
   // Re-render when language changes
   document.addEventListener('languageChanged', () => {
@@ -550,8 +584,7 @@
   // Public admin namespace
   window.TeslaAdmin = {
     copyLink: async function (url) {
-      await copyToClipboard(url);
-      showToast(I18n.t('copied_toast'));
+      showToast(I18n.t(await copyToClipboard(url) ? 'copied_toast' : 'copy_failed'));
     },
     revokeLink: async function (id) {
       const ok = await confirmM3({
@@ -561,9 +594,9 @@
         isDanger: true
       });
       if (!ok) return;
-      await fetch('/api/admin/links/' + id + '/revoke', { method: 'POST' });
-      showToast(I18n.t('link_revoked'));
-      loadLinks();
+      const res = await fetch('/api/admin/links/' + id + '/revoke', { method: 'POST' });
+      showToast(I18n.t(res.ok ? 'link_revoked' : 'action_failed'));
+      await loadLinks();
     },
     deleteLink: async function (id) {
       const ok = await confirmM3({
@@ -573,9 +606,9 @@
         isDanger: true
       });
       if (!ok) return;
-      await fetch('/api/admin/links/' + id, { method: 'DELETE' });
-      showToast(I18n.t('link_deleted'));
-      loadLinks();
+      const res = await fetch('/api/admin/links/' + id, { method: 'DELETE' });
+      showToast(I18n.t(res.ok ? 'link_deleted' : 'action_failed'));
+      await loadLinks();
     },
     deleteZone: async function (id) {
       const ok = await confirmM3({
@@ -585,9 +618,9 @@
         isDanger: true
       });
       if (!ok) return;
-      await fetch('/api/admin/zones/' + id, { method: 'DELETE' });
-      showToast(I18n.t('zone_deleted'));
-      loadZones();
+      const res = await fetch('/api/admin/zones/' + id, { method: 'DELETE' });
+      showToast(I18n.t(res.ok ? 'zone_deleted' : 'action_failed'));
+      await loadZones();
     },
     logout: async function () {
       await fetch('/api/auth/logout', { method: 'POST' });
@@ -626,6 +659,7 @@
       };
 
       sseSource.onerror = function () {
+        renderSource(null);
         // EventSource will automatically attempt reconnection.
         // Fallback polling will ensure freshness.
       };
@@ -660,17 +694,19 @@
     }
   }
 
+  // The loaders report their own failures: the catch only covers a bug in them
+  function refresh(...loads) {
+    Promise.all(loads.map(load => load())).catch(e => console.error('Refresh failed', e));
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
-    fetchStatus();
-    loadLinks();
-    loadZones();
+    refresh(fetchStatus, loadLinks, loadZones);
     connectAdminSSE();
 
     // Fallback polling every 8s in case SSE is interrupted or unsupported
     setInterval(() => {
       if (!sseSource || sseSource.readyState !== EventSource.OPEN) {
-        fetchStatus();
-        loadLinks();
+        refresh(fetchStatus, loadLinks);
       }
     }, 8000);
 

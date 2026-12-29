@@ -3,100 +3,19 @@
   const token = window.TESLAMAP_TOKEN;
   if (!token) return;
 
-  let map = null;
-  let carMarker = null;
-  let carIconElement = null;
-  let routeLine = null;
-  let traveledLine = null;
-  let destMarker = null;
+  const { createTracker, routeAhead } = TMMotion;
+  const tracker = createTracker();
+  const MOVING_METERS = 3;
+
+  let view = null;
+  let currentPose = null;
   let firstFix = true;
-  let currentLatLng = null;
   let autoFollow = true;
-  let isProgrammaticMove = false;
-
-  // Smooth motion interpolation state
+  let moving = false;
   let animFrameId = null;
-  let animStartPos = null;
-  let animTargetPos = null;
-  let animStartTime = 0;
-  let animDuration = 1500;
-  let animStartHeading = 0;
-  let animTargetHeading = 0;
-  let lastServerUpdateTime = 0;
-  let confirmedTraveledCoords = [];
+  let traveledCoords = [];
   let fullRouteCoords = [];
-  let lastRouteIdx = 0;
-
-  function getRemainingRoute(carPos, fullRoute) {
-    if (!fullRoute || fullRoute.length < 2) return fullRoute || [];
-    if (!carPos) return fullRoute;
-
-    const carLat = carPos[0];
-    const carLon = carPos[1];
-
-    let minD2 = Infinity;
-    let bestIdx = lastRouteIdx;
-    let bestT = 0;
-
-    const searchStart = Math.max(0, lastRouteIdx - 2);
-    for (let i = searchStart; i < fullRoute.length - 1; i++) {
-      const a = fullRoute[i];
-      const b = fullRoute[i + 1];
-      const dy = b[0] - a[0];
-      const dx = b[1] - a[1];
-      const l2 = dx * dx + dy * dy;
-
-      let t = 0;
-      if (l2 > 0) {
-        t = ((carLon - a[1]) * dx + (carLat - a[0]) * dy) / l2;
-        t = Math.max(0, Math.min(1, t));
-      }
-      const projLat = a[0] + t * dy;
-      const projLon = a[1] + t * dx;
-      const d2 = (carLat - projLat) * (carLat - projLat) + (carLon - projLon) * (carLon - projLon);
-
-      if (d2 < minD2) {
-        minD2 = d2;
-        bestIdx = i;
-        bestT = t;
-      }
-    }
-
-    // If car deviates or resets, scan whole route if min distance is too large (> ~1km)
-    if (minD2 > 0.0001) {
-      for (let i = 0; i < searchStart; i++) {
-        const a = fullRoute[i];
-        const b = fullRoute[i + 1];
-        const dy = b[0] - a[0];
-        const dx = b[1] - a[1];
-        const l2 = dx * dx + dy * dy;
-
-        let t = 0;
-        if (l2 > 0) {
-          t = ((carLon - a[1]) * dx + (carLat - a[0]) * dy) / l2;
-          t = Math.max(0, Math.min(1, t));
-        }
-        const projLat = a[0] + t * dy;
-        const projLon = a[1] + t * dx;
-        const d2 = (carLat - projLat) * (carLat - projLat) + (carLon - projLon) * (carLon - projLon);
-
-        if (d2 < minD2) {
-          minD2 = d2;
-          bestIdx = i;
-          bestT = t;
-        }
-      }
-    }
-
-    lastRouteIdx = bestIdx;
-
-    const remaining = [carPos];
-    const startOffset = (bestT <= 0.001) ? bestIdx : bestIdx + 1;
-    for (let i = startOffset; i < fullRoute.length; i++) {
-      remaining.push(fullRoute[i]);
-    }
-    return remaining;
-  }
+  let lastRouteIdx = -1;
 
   // DOM Elements
   const elStatusChip = document.getElementById('status-chip');
@@ -128,276 +47,141 @@
   function setAutoFollow(enabled) {
     autoFollow = enabled;
     if (elRecenterBar) {
-      if (autoFollow || !currentLatLng || (lastTelemetry && lastTelemetry.in_safe_zone)) {
-        elRecenterBar.classList.remove('visible');
-      } else {
-        elRecenterBar.classList.add('visible');
+      const hidden = autoFollow || !currentPose || (lastTelemetry && lastTelemetry.in_safe_zone);
+      elRecenterBar.classList.toggle('visible', !hidden);
+    }
+  }
+
+  // Draws the car and the two line pieces that move with it
+  function drawCar(pose) {
+    currentPose = pose;
+    view.setCar(pose);
+    const here = [pose.lat, pose.lon];
+
+    // The traveled line ends at the animated car, not at the latest server point
+    const done = traveledCoords.length > 1 ? traveledCoords.length - 1 : traveledCoords.length;
+    view.setTail(done > 0 ? [traveledCoords[done - 1], here] : []);
+
+    if (fullRouteCoords.length > 1) {
+      const ahead = routeAhead(pose, fullRouteCoords, lastRouteIdx);
+      view.setRouteHead([here, fullRouteCoords[ahead.next]]);
+      if (ahead.index !== lastRouteIdx) {
+        lastRouteIdx = ahead.index;
+        view.setRoute(fullRouteCoords.slice(ahead.next));
       }
     }
   }
 
-  function animateVehicleTo(targetLat, targetLon, targetHeading) {
+  function step(now) {
+    const pose = tracker.sample(now);
+    if (!pose) {
+      animFrameId = null;
+      return;
+    }
+    drawCar(pose);
+    const turning = autoFollow && view.follow(moving, now);
+    animFrameId = !pose.done || turning ? requestAnimationFrame(step) : null;
+  }
+
+  function moveVehicle(lat, lon, heading) {
     const now = performance.now();
-    const targetPos = [targetLat, targetLon];
-    const targetH = targetHeading || 0;
-
-    carMarker.setLatLng(targetPos);
-    if (!map.hasLayer(carMarker)) {
-      carMarker.addTo(map);
+    const update = tracker.setTarget(lat, lon, heading, now);
+    if (update.changed) {
+      moving = !update.snapped && update.meters > MOVING_METERS;
     }
-
-    if (firstFix || !animStartPos) {
+    const pose = tracker.sample(now);
+    if (firstFix || (update.snapped && autoFollow)) {
+      drawCar(pose);
+      view.recenter(pose, false);
       firstFix = false;
-      currentLatLng = targetPos;
-      animStartPos = targetPos;
-      animTargetPos = targetPos;
-      animStartHeading = targetH;
-      animTargetHeading = targetH;
-      lastServerUpdateTime = now;
-      carMarker.setLatLng(currentLatLng);
-      if (!carIconElement) carIconElement = document.getElementById('car-svg-icon');
-      if (carIconElement) carIconElement.style.transform = `rotate(${targetH}deg)`;
-
-      isProgrammaticMove = true;
-      if (map) {
-        map.invalidateSize();
-        map.setView(currentLatLng, 15, { animate: false });
-      }
-      setTimeout(function () {
-        if (map) {
-          map.invalidateSize();
-          map.setView(currentLatLng, 15, { animate: false });
-        }
-        isProgrammaticMove = false;
-      }, 150);
-      if (routeLine && fullRouteCoords && fullRouteCoords.length > 1) {
-        routeLine.setLatLngs(getRemainingRoute(currentLatLng, fullRouteCoords));
-      }
-      return;
     }
-
-    // Adaptive duration matching the server update frequency (typically 1.0s - 3.0s)
-    if (lastServerUpdateTime > 0) {
-      const delta = now - lastServerUpdateTime;
-      if (delta >= 500 && delta <= 6000) {
-        animDuration = delta;
-      } else {
-        animDuration = 1500;
-      }
+    if (update.changed && !animFrameId) {
+      animFrameId = requestAnimationFrame(step);
     }
-    lastServerUpdateTime = now;
+  }
 
-    // Check for large teleport (> 50 km) e.g. reset/simulation loop
-    const dist = Math.hypot(targetLat - animStartPos[0], targetLon - animStartPos[1]);
-    if (dist > 0.5) {
-      if (animFrameId) cancelAnimationFrame(animFrameId);
-      currentLatLng = targetPos;
-      animStartPos = targetPos;
-      animTargetPos = targetPos;
-      animStartHeading = targetH;
-      animTargetHeading = targetH;
-      carMarker.setLatLng(currentLatLng);
-      if (carIconElement) carIconElement.style.transform = `rotate(${targetH}deg)`;
-      if (traveledLine && confirmedTraveledCoords && confirmedTraveledCoords.length > 0) {
-        traveledLine.setLatLngs(confirmedTraveledCoords.concat([currentLatLng]));
-      }
-      if (routeLine && fullRouteCoords && fullRouteCoords.length > 1) {
-        routeLine.setLatLngs(getRemainingRoute(currentLatLng, fullRouteCoords));
-      }
-      if (autoFollow && map) {
-        isProgrammaticMove = true;
-        map.setView(currentLatLng, map.getZoom(), { animate: false });
-        setTimeout(function () {
-          isProgrammaticMove = false;
-        }, 150);
-      }
-      return;
-    }
-
-    // Start from current intermediate position
-    animStartPos = currentLatLng ? [currentLatLng[0], currentLatLng[1]] : [targetLat, targetLon];
-    animTargetPos = targetPos;
-    animStartTime = now;
-
-    // Shortest angular turn
-    let diff = ((targetH - (animStartHeading % 360) + 540) % 360) - 180;
-    animTargetHeading = animStartHeading + diff;
-
+  function stopAnimation() {
     if (animFrameId) {
       cancelAnimationFrame(animFrameId);
+      animFrameId = null;
     }
-
-    function step(timestamp) {
-      const elapsed = timestamp - animStartTime;
-      const progress = Math.min(elapsed / animDuration, 1.0);
-
-      // Linear interpolation between the two points for constant, natural vehicle velocity
-      const lat = animStartPos[0] + (animTargetPos[0] - animStartPos[0]) * progress;
-      const lon = animStartPos[1] + (animTargetPos[1] - animStartPos[1]) * progress;
-      const heading = animStartHeading + (animTargetHeading - animStartHeading) * progress;
-
-      currentLatLng = [lat, lon];
-      carMarker.setLatLng(currentLatLng);
-
-      if (!carIconElement) carIconElement = document.getElementById('car-svg-icon');
-      if (carIconElement) {
-        carIconElement.style.transform = `rotate(${heading}deg)`;
-      }
-
-      // Camera stays locked directly to the car's 60fps movement
-      if (autoFollow && map) {
-        isProgrammaticMove = true;
-        map.panTo(currentLatLng, { animate: false });
-      }
-
-      // Smoothly update the end of the gray traveled line to the car's current animated point
-      if (traveledLine && (confirmedTraveledCoords.length > 0 || currentLatLng)) {
-        traveledLine.setLatLngs(confirmedTraveledCoords.concat([currentLatLng]));
-      }
-
-      // Smoothly update the upcoming blue route line so it shrinks seamlessly from the car's position at 60fps
-      if (routeLine && fullRouteCoords && fullRouteCoords.length > 1) {
-        routeLine.setLatLngs(getRemainingRoute(currentLatLng, fullRouteCoords));
-      }
-
-      if (progress < 1.0) {
-        animFrameId = requestAnimationFrame(step);
-      } else {
-        animStartHeading = animTargetHeading % 360;
-        animFrameId = null;
-        if (lastTelemetry && lastTelemetry.traveled_coordinates) {
-          confirmedTraveledCoords = lastTelemetry.traveled_coordinates;
-          if (traveledLine) {
-            traveledLine.setLatLngs(confirmedTraveledCoords);
-          }
-        }
-        setTimeout(function () {
-          isProgrammaticMove = false;
-        }, 50);
-      }
-    }
-
-    animFrameId = requestAnimationFrame(step);
   }
 
   function initMap() {
-    // Default to Europe center before first fix
-    map = L.map('map', {
-      zoomControl: false,
-      attributionControl: true
-    }).setView([46.8, 2.5], 6);
-
-    if (!window.TESLAMAP_IS_EMBED && !document.body.classList.contains('embed-mode')) {
-      L.control.zoom({ position: 'bottomright' }).addTo(map);
-    }
-
-    // Configured map tiles (Mapbox, MapTiler, Stadia or default CartoDB Dark Matter)
-    const tileURL = window.TESLAMAP_TILE_URL || 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-    const tileAttr = window.TESLAMAP_ATTRIBUTION || '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/attributions">CARTO</a>';
-    const tileMaxZoom = window.TESLAMAP_MAX_ZOOM || 19;
-
-    L.tileLayer(tileURL, {
-      attribution: tileAttr,
-      subdomains: 'abcd',
-      maxZoom: tileMaxZoom
-    }).addTo(map);
-
-    // Bulletproof container sizing: automatically handle DOM layout, window resize, tab switch, and iframe scaling
-    if (window.ResizeObserver) {
-      const resizeObserver = new ResizeObserver(function () {
-        if (map) {
-          map.invalidateSize();
-        }
-      });
-      const mapEl = document.getElementById('map');
-      if (mapEl) {
-        resizeObserver.observe(mapEl);
-      }
-    }
-
-    window.addEventListener('resize', function () {
-      if (map) {
-        map.invalidateSize();
-      }
+    const embed = window.TESLAMAP_IS_EMBED || document.body.classList.contains('embed-mode');
+    view = TMMapView.create({
+      container: 'map',
+      tileURL: window.TESLAMAP_TILE_URL || '',
+      attribution: window.TESLAMAP_ATTRIBUTION || '',
+      maxZoom: window.TESLAMAP_MAX_ZOOM || 19,
+      vectorURL: window.TESLAMAP_VECTOR_URL || '',
+      terrainURL: window.TESLAMAP_TERRAIN_URL || '',
+      embed,
+      carModelURL: window.TESLAMAP_CAR_MODEL_URL || '',
+      carModelTurn: window.TESLAMAP_CAR_MODEL_TURN || 0,
+      carModelCredit: window.TESLAMAP_CAR_MODEL_CREDIT || '',
+      onUserMove: function () { setAutoFollow(false); }
     });
+    window.__tm = view;
 
-    window.addEventListener('load', function () {
-      if (map) {
-        map.invalidateSize();
-      }
-    });
-
-    // Fallback delayed size invalidation for iframes and initial CSS/font layout resolution
-    setTimeout(function () { if (map) map.invalidateSize(); }, 60);
-    setTimeout(function () { if (map) map.invalidateSize(); }, 250);
-    setTimeout(function () { if (map) map.invalidateSize(); }, 800);
-
-    // Custom Car DivIcon
-    const carIcon = L.divIcon({
-      className: 'car-marker-container',
-      html: '<img src="/static/icons/car.svg" class="car-marker-icon" id="car-svg-icon" alt="Tesla"/>',
-      iconSize: [48, 48],
-      iconAnchor: [24, 24]
-    });
-
-    carMarker = L.marker([46.8, 2.5], {
-      icon: carIcon,
-      zIndexOffset: 1000,
-      interactive: false
-    });
+    const elUnavailable = document.getElementById('map-unavailable');
+    if (elUnavailable && !view.available) elUnavailable.style.display = 'block';
 
     if (elRecenterBtn) {
       elRecenterBtn.addEventListener('click', recenterMap);
     }
+    initMapButtons();
 
-    // Detect manual user panning / dragging / zooming
-    map.on('dragstart', function () {
-      setAutoFollow(false);
-    });
-
-    map.on('zoomstart', function () {
-      if (!isProgrammaticMove) {
-        setAutoFollow(false);
-      }
-    });
+    if (window.ResizeObserver && elTelemetrySheet) {
+      new ResizeObserver(function () {
+        document.body.style.setProperty('--sheet-height', elTelemetrySheet.offsetHeight + 'px');
+      }).observe(elTelemetrySheet);
+    }
 
     if (token === 'admin') {
       fetch('/api/admin/zones').then(function(r) { return r.json(); }).then(updateSafeZones).catch(function() {});
     }
   }
 
-  let safeZoneLayers = [];
-  function updateSafeZones(zones) {
-    if (!map || !zones) return;
-    safeZoneLayers.forEach(function (l) { map.removeLayer(l); });
-    safeZoneLayers = [];
-    zones.forEach(function (z) {
-      const circle = L.circle([z.latitude, z.longitude], {
-        radius: z.radius_meters,
-        color: '#e82127',
-        fillColor: '#e82127',
-        fillOpacity: 0.15,
-        weight: 1.5,
-        dashArray: '4, 4'
-      }).bindTooltip(escapeHtml(z.name || 'Zone protégée'), { permanent: false, direction: 'top' });
-      circle.addTo(map);
-      safeZoneLayers.push(circle);
-    });
+  function initMapButtons() {
+    const modeBtn = document.getElementById('btn-map-mode');
+    if (modeBtn) {
+      const label = function () {
+        // The button names the mode it switches to
+        modeBtn.querySelector('.map-mode-label').textContent = view.mode() === '3d' ? '2D' : '3D';
+      };
+      modeBtn.hidden = !view.has3D;
+      modeBtn.addEventListener('click', function () {
+        view.setMode(view.mode() === '3d' ? '2d' : '3d', autoFollow);
+        label();
+      });
+      label();
+    }
+
+    const fullBtn = document.getElementById('btn-fullscreen');
+    if (fullBtn) {
+      fullBtn.hidden = !document.fullscreenEnabled;
+      fullBtn.addEventListener('click', function () {
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(function () {});
+        } else {
+          document.documentElement.requestFullscreen().catch(function () {});
+        }
+      });
+      document.addEventListener('fullscreenchange', function () {
+        fullBtn.querySelector('.material-symbols-outlined').textContent = document.fullscreenElement ? 'fullscreen_exit' : 'fullscreen';
+      });
+    }
   }
 
-  function escapeHtml(str) {
-    if (!str) return '';
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function updateSafeZones(zones) {
+    if (view && zones) view.setZones(zones);
   }
 
   function recenterMap() {
-    if (currentLatLng && map) {
+    if (currentPose) {
       setAutoFollow(true);
-      isProgrammaticMove = true;
-      map.setView(currentLatLng, Math.max(map.getZoom(), 15), { animate: true, duration: 0.8 });
-      setTimeout(function () {
-        isProgrammaticMove = false;
-      }, 900);
+      view.recenter(currentPose, true);
     }
   }
 
@@ -428,6 +212,8 @@
             battery_level: st.battery_level,
             in_safe_zone: false,
             teslamate_geofence: st.teslamate_geofence || '',
+            car_model: st.car_model,
+            car_color: st.car_color,
             has_active_route: st.has_active_route,
             destination: (st.route && st.route.destination) || '',
             eta: adminEta,
@@ -474,86 +260,36 @@
     if (elPendingCard) elPendingCard.style.display = 'none';
     if (elTelemetrySheet) elTelemetrySheet.style.display = 'block';
 
+    // Draw the owner's model and paint, as reported by TeslaMate
+    if (data.car_model || data.car_color) view.setLook(data.car_model || '', data.car_color || '');
+
     // 1. Safe Zone Check
+    const serverCoords = data.traveled_coordinates || [];
+    traveledCoords = serverCoords;
+    view.setTraveled(serverCoords.length > 1 ? serverCoords.slice(0, -1) : serverCoords);
+
     if (data.in_safe_zone) {
       if (elSafeZoneAlert) elSafeZoneAlert.style.display = 'flex';
-      if (map && carMarker && map.hasLayer(carMarker)) {
-        map.removeLayer(carMarker);
-      }
+      stopAnimation();
+      tracker.reset();
+      currentPose = null;
+      view.clear();
+      lastRouteIdx = -1;
+      // Keep the path traveled outside the zone, without a car
+      view.setTraveled(serverCoords);
       if (elRecenterBar) elRecenterBar.classList.remove('visible');
-      updateStatusChip(I18n.t('private_zone'), 'm3-chip-warning');
-
-      // Preserve and display historical traveled path outside safe zone
-      const serverCoords = data.traveled_coordinates || [];
-      if (serverCoords.length > 0) {
-        confirmedTraveledCoords = serverCoords;
-        if (!traveledLine) {
-          traveledLine = L.polyline(serverCoords, {
-            color: '#94a3b8',
-            weight: 5,
-            opacity: 0.65,
-            lineJoin: 'round',
-            lineCap: 'round'
-          }).addTo(map);
-        } else {
-          if (!map.hasLayer(traveledLine)) {
-            traveledLine.addTo(map);
-          }
-          traveledLine.setLatLngs(serverCoords);
-        }
-
-        if (firstFix && map) {
+      updateStatusChip(I18n.t('private_zone'), 'm3-chip m3-chip-warning');
+      if (firstFix) {
+        const shown = serverCoords.length > 1 ? serverCoords : (data.route_coordinates || []);
+        if (shown.length > 1) {
           firstFix = false;
-          map.invalidateSize();
-          map.fitBounds(traveledLine.getBounds(), { padding: [50, 50], maxZoom: 15 });
+          view.fit(shown);
         }
-      } else {
-        if (firstFix && map) {
-          firstFix = false;
-          map.invalidateSize();
-          if (data.route_coordinates && data.route_coordinates.length > 1) {
-            map.fitBounds(L.latLngBounds(data.route_coordinates), { padding: [50, 50], maxZoom: 15 });
-          }
-        }
-      }
-      if (map) {
-        map.invalidateSize();
       }
     } else {
       if (elSafeZoneAlert) elSafeZoneAlert.style.display = 'none';
       if (data.latitude != null && data.longitude != null && (data.latitude !== 0 || data.longitude !== 0)) {
-        const serverCoords = data.traveled_coordinates || [];
-        if (serverCoords.length > 1) {
-          confirmedTraveledCoords = serverCoords.slice(0, -1);
-        } else if (serverCoords.length === 1) {
-          confirmedTraveledCoords = serverCoords;
-        } else {
-          confirmedTraveledCoords = [];
-        }
-
-        // Smoothly interpolate vehicle position, heading, and map pan at 60fps
-        animateVehicleTo(data.latitude, data.longitude, data.heading || 0);
-
-        // Ensure traveledLine is created and displayed ending at car's current position
-        const pts = confirmedTraveledCoords.concat([currentLatLng || [data.latitude, data.longitude]]);
-        if (pts.length > 0) {
-          if (!traveledLine) {
-            traveledLine = L.polyline(pts, {
-              color: '#94a3b8',
-              weight: 5,
-              opacity: 0.65,
-              lineJoin: 'round',
-              lineCap: 'round'
-            }).addTo(map);
-          } else {
-            if (!map.hasLayer(traveledLine)) {
-              traveledLine.addTo(map);
-            }
-            traveledLine.setLatLngs(pts);
-          }
-        } else if (traveledLine && map.hasLayer(traveledLine)) {
-          traveledLine.setLatLngs([]);
-        }
+        moveVehicle(data.latitude, data.longitude, data.heading);
       }
     }
 
@@ -581,15 +317,15 @@
     }
 
     // 4. Active Route & Progress
-    if (data.has_active_route && data.destination) {
+    const routed = Boolean(data.has_active_route && data.destination);
+    if (elTelemetrySheet) elTelemetrySheet.classList.toggle('no-route', !routed);
+    if (routed) {
       if (elDestTitle) elDestTitle.textContent = data.destination;
-      // ETA
+      // ETA, computed here so that it reads in the viewer's time zone
       let etaStr = data.eta;
-      if ((!etaStr || etaStr === '--:--') && data.minutes_left != null && data.minutes_left > 0) {
-        const arrDate = new Date(Date.now() + Math.round(data.minutes_left) * 60000);
-        const hh = String(arrDate.getHours()).padStart(2, '0');
-        const mm = String(arrDate.getMinutes()).padStart(2, '0');
-        etaStr = `${hh}:${mm}`;
+      if (data.minutes_left != null && data.minutes_left > 0) {
+        etaStr = new Date(Date.now() + Math.round(data.minutes_left) * 60000)
+          .toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
       }
       if (elEtaVal) elEtaVal.textContent = etaStr || '--:--';
 
@@ -623,47 +359,23 @@
       if (elProgressPct) elProgressPct.textContent = pct + '%';
       if (elProgressBar) elProgressBar.style.width = pct + '%';
 
-      // Draw Route Polyline with 60fps slicing
-      if (data.route_coordinates && data.route_coordinates.length > 1) {
-        const isNew = fullRouteCoords.length !== data.route_coordinates.length ||
-          (fullRouteCoords.length > 0 && (
-            fullRouteCoords[0][0] !== data.route_coordinates[0][0] ||
-            fullRouteCoords[fullRouteCoords.length - 1][0] !== data.route_coordinates[data.route_coordinates.length - 1][0]
-          ));
+      // Route polyline: the part ahead of the car, then the destination pin
+      const coords = data.route_coordinates;
+      if (coords && coords.length > 1) {
+        const last = coords.length - 1;
+        const isNew = fullRouteCoords.length !== coords.length ||
+          fullRouteCoords[0][0] !== coords[0][0] ||
+          fullRouteCoords[last][0] !== coords[last][0];
         if (isNew) {
-          fullRouteCoords = data.route_coordinates;
-          lastRouteIdx = 0;
+          fullRouteCoords = coords;
+          lastRouteIdx = -1;
         }
-
-        const refPos = currentLatLng || (confirmedTraveledCoords.length > 0 ? confirmedTraveledCoords[confirmedTraveledCoords.length - 1] : fullRouteCoords[0]);
-        const remaining = getRemainingRoute(refPos, fullRouteCoords);
-        if (!routeLine) {
-          routeLine = L.polyline(remaining, {
-            color: '#3b82f6',
-            weight: 5,
-            opacity: 0.8,
-            lineJoin: 'round',
-            lineCap: 'round'
-          }).addTo(map);
+        if (currentPose) {
+          drawCar(currentPose);
         } else {
-          if (!map.hasLayer(routeLine)) {
-            routeLine.addTo(map);
-          }
-          routeLine.setLatLngs(remaining);
+          view.setRoute(fullRouteCoords);
         }
-
-        // Destination Marker
-        const destCoord = data.route_coordinates[data.route_coordinates.length - 1];
-        if (!destMarker) {
-          const destIcon = L.divIcon({
-            html: '<div style="background:#e82127;width:14px;height:14px;border-radius:50%;border:3px solid #ffffff;box-shadow:0 0 10px rgba(232,33,39,0.8)"></div>',
-            iconSize: [20, 20],
-            iconAnchor: [10, 10]
-          });
-          destMarker = L.marker(destCoord, { icon: destIcon, interactive: false }).addTo(map);
-        } else {
-          destMarker.setLatLng(destCoord);
-        }
+        view.setDestination(coords[last]);
       }
     } else {
       if (elDestTitle) elDestTitle.textContent = I18n.t('free_nav');
@@ -672,31 +384,27 @@
       if (elDistVal) elDistVal.textContent = "--";
       if (elProgressPct) elProgressPct.textContent = "0%";
       if (elProgressBar) elProgressBar.style.width = "0%";
-      if (routeLine && map) {
-        map.removeLayer(routeLine);
-        routeLine = null;
-      }
       fullRouteCoords = [];
-      lastRouteIdx = 0;
-      if (destMarker && map) {
-        map.removeLayer(destMarker);
-        destMarker = null;
-      }
+      lastRouteIdx = -1;
+      view.setRoute([]);
+      view.setRouteHead([]);
+      view.setDestination(null);
     }
   }
 
   function updateStatusChip(text, className) {
     if (elStatusChip) {
-      elStatusChip.innerHTML = `<span class="pulse-dot"></span><span>${text}</span>`;
+      const dot = document.createElement('span');
+      dot.className = 'pulse-dot';
+      const label = document.createElement('span');
+      label.textContent = text;
+      elStatusChip.replaceChildren(dot, label);
       elStatusChip.className = className;
     }
   }
 
   function showExpiredScreen() {
-    if (animFrameId) {
-      cancelAnimationFrame(animFrameId);
-      animFrameId = null;
-    }
+    stopAnimation();
     if (elTelemetrySheet) elTelemetrySheet.style.display = 'none';
     if (elRecenterBar) elRecenterBar.classList.remove('visible');
     if (elPendingCard) elPendingCard.style.display = 'none';
@@ -704,10 +412,9 @@
     if (window.TESLAMAP_IS_DEFINITELY_CLOSED) {
       if (elExpiredCard) elExpiredCard.style.display = 'none';
       if (elClosedCard) elClosedCard.style.display = 'block';
-      if (carMarker && map && map.hasLayer(carMarker)) map.removeLayer(carMarker);
-      if (routeLine && map && map.hasLayer(routeLine)) map.removeLayer(routeLine);
-      if (traveledLine && map && map.hasLayer(traveledLine)) map.removeLayer(traveledLine);
-      if (destMarker && map && map.hasLayer(destMarker)) map.removeLayer(destMarker);
+      tracker.reset();
+      currentPose = null;
+      view.clear();
       return;
     }
 
@@ -754,10 +461,12 @@
       }
     }
 
-    // Keep carMarker, traveledLine, routeLine and destMarker intact on the map!
-    // Center map view on vehicle's last known position
-    if (currentLatLng && map) {
-      map.setView(currentLatLng, Math.max(map.getZoom(), 15), { animate: false });
+    // Keep the car and the lines on the map, centred on the last known position
+    if (telem && telem.latitude != null && telem.longitude != null && (telem.latitude !== 0 || telem.longitude !== 0)) {
+      const pose = { lat: telem.latitude, lon: telem.longitude, heading: telem.heading || 0 };
+      drawCar(pose);
+      view.lookAt(pose);
+      view.setTraveled(traveledCoords);
     }
   }
 

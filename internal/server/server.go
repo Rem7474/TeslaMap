@@ -52,6 +52,14 @@ func (s *Server) routes() {
 	}
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServer(staticFS)))
 
+	// Optional car model supplied by the owner (CAR_MODEL_PATH)
+	if s.cfg.CarModelPath != "" {
+		s.mux.HandleFunc("GET /car-model.glb", func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "model/gltf-binary")
+			http.ServeFile(w, r, s.cfg.CarModelPath)
+		})
+	}
+
 	// Public share routes
 	s.mux.HandleFunc("GET /share/{token}", s.handleShareView)
 	s.mux.HandleFunc("GET /api/stream/{token}", s.handleSSEStream)

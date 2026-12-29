@@ -74,24 +74,45 @@ async function main() {
 
   console.log(`Using share link token: ${token}`);
 
+  // The live map needs WebGL, which headless Chromium provides through SwiftShader
   const browser = await chromium.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox'],
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
 
   const urlObj = new URL(BASE_URL);
   const cookieDomain = urlObj.hostname;
 
+  // Software rendering draws about one frame a second, so the lines trail behind a moving
+  // car. Each page stops listening after a few seconds to let the map catch up.
+  async function freezeTelemetry(context) {
+    await context.addInitScript(() => {
+      const Live = window.EventSource;
+      window.EventSource = class extends Live {
+        constructor(url) {
+          super(url);
+          setTimeout(() => this.close(), 6000);
+        }
+      };
+    });
+  }
+
   // Helper for waiting until map tiles and telemetry are loaded
   async function waitForMap(page) {
-    // Wait for the car SVG marker to be attached to the DOM
+    // Wait for the car to be placed on the map
     try {
-      await page.waitForSelector('#car-svg-icon', { timeout: 8000 });
+      await page.waitForFunction(() => window.__tm && window.__tm.heading() !== null, null, { timeout: 15000 });
     } catch {
       // fallback
     }
-    // Give Leaflet tiles and smooth telemetry interpolation 3 seconds to render cleanly
-    await page.waitForTimeout(3000);
+    // Give tiles, buildings and the interpolation time to render
+    await page.waitForTimeout(16000);
+  }
+
+  // The dashboard preview is a map of its own, in an iframe
+  async function waitForPreview(page) {
+    const preview = page.frames().find(frame => frame.url().includes('/admin/map'));
+    if (preview) await waitForMap(preview);
   }
 
   // A. Tracking Desktop
@@ -101,8 +122,9 @@ async function main() {
       viewport: { width: 1280, height: 800 },
       deviceScaleFactor: 2,
     });
+    await freezeTelemetry(contextDesktop);
     const pageDesktop = await contextDesktop.newPage();
-    await pageDesktop.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'networkidle' });
+    await pageDesktop.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageDesktop);
     await pageDesktop.screenshot({
       path: path.join(OUTPUT_DIR, 'tracking-desktop.png'),
@@ -118,8 +140,9 @@ async function main() {
       isMobile: true,
       hasTouch: true,
     });
+    await freezeTelemetry(contextMobile);
     const pageMobile = await contextMobile.newPage();
-    await pageMobile.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'networkidle' });
+    await pageMobile.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageMobile);
     await pageMobile.screenshot({
       path: path.join(OUTPUT_DIR, 'tracking-mobile.png'),
@@ -142,9 +165,10 @@ async function main() {
       path: '/',
     },
   ]);
+  await freezeTelemetry(contextAdminDesktop);
   const pageAdminDesktop = await contextAdminDesktop.newPage();
-  await pageAdminDesktop.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' });
-  await pageAdminDesktop.waitForTimeout(2500);
+  await pageAdminDesktop.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
+  await waitForPreview(pageAdminDesktop);
   await pageAdminDesktop.screenshot({
     path: path.join(OUTPUT_DIR, 'admin-desktop.png'),
     fullPage: false,
@@ -167,9 +191,10 @@ async function main() {
       path: '/',
     },
   ]);
+  await freezeTelemetry(contextAdminMobile);
   const pageAdminMobile = await contextAdminMobile.newPage();
-  await pageAdminMobile.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' });
-  await pageAdminMobile.waitForTimeout(2500);
+  await pageAdminMobile.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
+  await waitForPreview(pageAdminMobile);
   await pageAdminMobile.screenshot({
     path: path.join(OUTPUT_DIR, 'admin-mobile.png'),
     fullPage: false,

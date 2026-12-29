@@ -14,6 +14,14 @@
     ["scheduled", "Programmé", "Scheduled"],
     ["expired", "Expiré / Inactif", "Expired / Inactive"],
     ["logout", "Déconnexion", "Log out"],
+    ["mqtt_down", "MQTT déconnecté", "MQTT disconnected"],
+    ["simulation", "Simulation", "Simulation"],
+    ["open_link", "Ouvrir", "Open"],
+    ["action_failed", "L'action a échoué. Réessayez.", "That did not work. Please try again."],
+    ["copy_failed", "Copie impossible : copiez l'adresse depuis « Ouvrir ».", "Could not copy: use “Open” and copy the address."],
+    ["link_created_only", "Lien de partage créé.", "Share link created."],
+    ["err_slot_missing", "Choisissez le début et la fin du créneau.", "Please choose the start and end of the slot."],
+    ["err_slot_order", "La fin doit être après le début.", "The end must be after the start."],
 
     // Live Map
     ["destination", "Destination", "Destination"],
@@ -33,6 +41,10 @@
     ["min_unit", "min", "min"],
     ["km_unit", "km", "km"],
     ["recenter", "Recentrer", "Re-center"],
+    ["fullscreen", "Plein écran", "Full screen"],
+    ["back_admin", "Admin", "Admin"],
+    ["map_unavailable", "Carte indisponible sur ce navigateur.", "The map is unavailable in this browser."],
+    ["open_full_map", "Carte plein écran", "Full-screen map"],
     ["trip_summary_title", "Résumé du trajet", "Trip Summary"],
     ["total_distance", "Distance totale", "Total Distance"],
     ["total_duration", "Temps total", "Total Duration"],
@@ -48,9 +60,9 @@
     ["active_dest", "Destination active", "Active Destination"],
     ["none_free_nav", "Aucune (Navigation libre)", "None (Free Driving)"],
     ["ephemeral_links", "Liens de partage éphémères", "Ephemeral Share Links"],
-    ["new_link_btn", "+ Nouveau lien", "+ New Link"],
+    ["new_link_btn", "Nouveau lien", "New link"],
     ["no_links", "Aucun lien partagé pour le moment.", "No shared links yet."],
-    ["copy_url", "📋 Copier l'URL", "📋 Copy URL"],
+    ["copy_url", "Copier l'URL", "Copy URL"],
     ["copied_toast", "URL copiée dans le presse-papiers !", "URL copied to clipboard!"],
     ["link_revoked", "Lien révoqué", "Link revoked"],
     ["link_deleted", "Lien supprimé", "Link deleted"],
@@ -66,7 +78,7 @@
     ["expires_on", "Expire le", "Expires on"],
     ["at_hour", "à", "at"],
     ["safe_zones_title", "Zones protégées (Geofencing)", "Protected Zones (Geofencing)"],
-    ["add_zone_btn", "+ Ajouter une zone", "+ Add Zone"],
+    ["add_zone_btn", "Ajouter une zone", "Add zone"],
     ["safe_zones_desc", "Lorsque votre véhicule se trouve dans l'une de ces zones, sa position exacte et sa vitesse sont masquées sur tous les liens partagés.", "When your vehicle is inside one of these zones, its exact coordinates and speed are hidden on all shared links."],
     ["no_zones", "Aucune zone protégée définie.", "No protected zones defined."],
     ["radius", "Rayon", "Radius"],
@@ -77,8 +89,8 @@
     ["create_link_subtitle", "Générez une URL temporaire sécurisée pour partager votre trajet en direct.", "Generate a secure temporary URL to share your live trip."],
     ["link_label", "Nom ou libellé du lien", "Link name or label"],
     ["link_label_placeholder", "Ex: Trajet vacances, Partage famille...", "Ex: Road trip, Family share..."],
-    ["mode_duration", "⏱ Durée relative", "⏱ Relative Duration"],
-    ["mode_slot", "📅 Créneau horaire", "📅 Time Slot"],
+    ["mode_duration", "Durée relative", "Duration"],
+    ["mode_slot", "Créneau horaire", "Time slot"],
     ["duration_validity", "Durée de validité (à partir de maintenant)", "Validity duration (starting now)"],
     ["preset_1h", "1 Heure", "1 Hour"],
     ["preset_4h", "4 Heures", "4 Hours"],
@@ -110,7 +122,7 @@
     ["create_zone_subtitle", "Masque automatiquement la position exacte et la vitesse lorsque la voiture est dans cette zone.", "Automatically hides exact position and speed whenever the vehicle is inside this area."],
     ["zone_name_label", "Nom de la zone", "Zone name"],
     ["zone_radius_label", "Rayon de protection (mètres)", "Protection radius (meters)"],
-    ["use_current_pos_btn", "📍 Utiliser la position actuelle du véhicule", "📍 Use vehicle's current position"],
+    ["use_current_pos_btn", "Utiliser la position actuelle du véhicule", "Use vehicle's current position"],
     ["save_zone_btn", "Enregistrer la zone", "Save zone"],
     ["confirm_revoke_title", "Révoquer le lien", "Revoke share link"],
     ["confirm_revoke_desc", "Voulez-vous révoquer ce lien immédiatement ? Les personnes qui regardent la carte ne pourront plus suivre le trajet.", "Do you want to revoke this link immediately? People currently viewing the map will no longer be able to track the vehicle."],
@@ -179,6 +191,10 @@
     document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
       const key = el.getAttribute('data-i18n-placeholder');
       el.setAttribute('placeholder', t(key));
+    });
+
+    document.querySelectorAll('[data-i18n-title]').forEach(el => {
+      el.setAttribute('title', t(el.getAttribute('data-i18n-title')));
     });
 
     document.querySelectorAll('.lang-toggle-btn').forEach(btn => {
