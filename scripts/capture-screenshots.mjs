@@ -95,6 +95,12 @@ async function main() {
     await page.waitForTimeout(8000);
   }
 
+  // The dashboard preview is a map of its own, in an iframe
+  async function waitForPreview(page) {
+    const preview = page.frames().find(frame => frame.url().includes('/admin/map'));
+    if (preview) await waitForMap(preview);
+  }
+
   // A. Tracking Desktop
   if (token) {
     console.log('Capturing live tracking (desktop)...');
@@ -144,8 +150,8 @@ async function main() {
     },
   ]);
   const pageAdminDesktop = await contextAdminDesktop.newPage();
-  await pageAdminDesktop.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' });
-  await pageAdminDesktop.waitForTimeout(2500);
+  await pageAdminDesktop.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
+  await waitForPreview(pageAdminDesktop);
   await pageAdminDesktop.screenshot({
     path: path.join(OUTPUT_DIR, 'admin-desktop.png'),
     fullPage: false,
@@ -169,8 +175,8 @@ async function main() {
     },
   ]);
   const pageAdminMobile = await contextAdminMobile.newPage();
-  await pageAdminMobile.goto(`${BASE_URL}/admin`, { waitUntil: 'networkidle' });
-  await pageAdminMobile.waitForTimeout(2500);
+  await pageAdminMobile.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
+  await waitForPreview(pageAdminMobile);
   await pageAdminMobile.screenshot({
     path: path.join(OUTPUT_DIR, 'admin-mobile.png'),
     fullPage: false,
