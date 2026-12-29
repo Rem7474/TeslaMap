@@ -163,7 +163,7 @@
       fullBtn.hidden = !document.fullscreenEnabled;
       fullBtn.addEventListener('click', function () {
         if (document.fullscreenElement) {
-          document.exitFullscreen();
+          document.exitFullscreen().catch(function () {});
         } else {
           document.documentElement.requestFullscreen().catch(function () {});
         }

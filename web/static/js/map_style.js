@@ -26,8 +26,8 @@
   const SKY = { night: '#101114', dusk: '#e6d5cc', day: '#cfe0f4' };
 
   function mix(a, b, t) {
-    const pa = parseInt(a.slice(1), 16);
-    const pb = parseInt(b.slice(1), 16);
+    const pa = Number.parseInt(a.slice(1), 16);
+    const pb = Number.parseInt(b.slice(1), 16);
     const channel = s => Math.round(((pa >> s) & 255) + (((pb >> s) & 255) - ((pa >> s) & 255)) * t);
     return '#' + [16, 8, 0].map(s => channel(s).toString(16).padStart(2, '0')).join('');
   }

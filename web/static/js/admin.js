@@ -458,7 +458,7 @@
             copied = await copyToClipboard(window.location.origin + '/share/' + newLink.token);
           }
           showToast(I18n.t(copied ? 'link_created' : 'link_created_only'));
-          loadLinks();
+          await loadLinks();
         } else {
           showToast(I18n.t('action_failed'));
         }
@@ -554,7 +554,7 @@
         if (res.ok) {
           if (elZoneModal) elZoneModal.classList.remove('open');
           showToast(I18n.t('zone_saved'));
-          loadZones();
+          await loadZones();
         } else {
           showToast(I18n.t('err_zone_gps'));
         }
@@ -596,7 +596,7 @@
       if (!ok) return;
       const res = await fetch('/api/admin/links/' + id + '/revoke', { method: 'POST' });
       showToast(I18n.t(res.ok ? 'link_revoked' : 'action_failed'));
-      loadLinks();
+      await loadLinks();
     },
     deleteLink: async function (id) {
       const ok = await confirmM3({
@@ -608,7 +608,7 @@
       if (!ok) return;
       const res = await fetch('/api/admin/links/' + id, { method: 'DELETE' });
       showToast(I18n.t(res.ok ? 'link_deleted' : 'action_failed'));
-      loadLinks();
+      await loadLinks();
     },
     deleteZone: async function (id) {
       const ok = await confirmM3({
@@ -620,7 +620,7 @@
       if (!ok) return;
       const res = await fetch('/api/admin/zones/' + id, { method: 'DELETE' });
       showToast(I18n.t(res.ok ? 'zone_deleted' : 'action_failed'));
-      loadZones();
+      await loadZones();
     },
     logout: async function () {
       await fetch('/api/auth/logout', { method: 'POST' });
@@ -694,17 +694,19 @@
     }
   }
 
+  // The loaders report their own failures: the catch only covers a bug in them
+  function refresh(...loads) {
+    Promise.all(loads.map(load => load())).catch(e => console.error('Refresh failed', e));
+  }
+
   document.addEventListener('DOMContentLoaded', () => {
-    fetchStatus();
-    loadLinks();
-    loadZones();
+    refresh(fetchStatus, loadLinks, loadZones);
     connectAdminSSE();
 
     // Fallback polling every 8s in case SSE is interrupted or unsupported
     setInterval(() => {
       if (!sseSource || sseSource.readyState !== EventSource.OPEN) {
-        fetchStatus();
-        loadLinks();
+        refresh(fetchStatus, loadLinks);
       }
     }, 8000);
 
