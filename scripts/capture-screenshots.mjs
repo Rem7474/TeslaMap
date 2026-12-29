@@ -83,6 +83,20 @@ async function main() {
   const urlObj = new URL(BASE_URL);
   const cookieDomain = urlObj.hostname;
 
+  // Software rendering draws about one frame a second, so the lines trail behind a moving
+  // car. Each page stops listening after a few seconds to let the map catch up.
+  async function freezeTelemetry(context) {
+    await context.addInitScript(() => {
+      const Live = window.EventSource;
+      window.EventSource = class extends Live {
+        constructor(url) {
+          super(url);
+          setTimeout(() => this.close(), 6000);
+        }
+      };
+    });
+  }
+
   // Helper for waiting until map tiles and telemetry are loaded
   async function waitForMap(page) {
     // Wait for the car to be placed on the map
@@ -92,7 +106,7 @@ async function main() {
       // fallback
     }
     // Give tiles, buildings and the interpolation time to render
-    await page.waitForTimeout(8000);
+    await page.waitForTimeout(16000);
   }
 
   // The dashboard preview is a map of its own, in an iframe
@@ -108,6 +122,7 @@ async function main() {
       viewport: { width: 1280, height: 800 },
       deviceScaleFactor: 2,
     });
+    await freezeTelemetry(contextDesktop);
     const pageDesktop = await contextDesktop.newPage();
     await pageDesktop.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageDesktop);
@@ -125,6 +140,7 @@ async function main() {
       isMobile: true,
       hasTouch: true,
     });
+    await freezeTelemetry(contextMobile);
     const pageMobile = await contextMobile.newPage();
     await pageMobile.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageMobile);
@@ -149,6 +165,7 @@ async function main() {
       path: '/',
     },
   ]);
+  await freezeTelemetry(contextAdminDesktop);
   const pageAdminDesktop = await contextAdminDesktop.newPage();
   await pageAdminDesktop.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
   await waitForPreview(pageAdminDesktop);
@@ -174,6 +191,7 @@ async function main() {
       path: '/',
     },
   ]);
+  await freezeTelemetry(contextAdminMobile);
   const pageAdminMobile = await contextAdminMobile.newPage();
   await pageAdminMobile.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
   await waitForPreview(pageAdminMobile);
