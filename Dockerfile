@@ -1,5 +1,9 @@
-# Multi-stage build for TeslaMap
-FROM golang:alpine AS builder
+# Multi-stage build for TeslaMap (native cross-compilation for multi-arch speed)
+FROM --platform=$BUILDPLATFORM golang:1.25-alpine3.21 AS builder
+
+ARG TARGETOS=linux
+ARG TARGETARCH
+ARG TARGETVARIANT
 
 WORKDIR /src
 
@@ -11,12 +15,16 @@ RUN go mod download
 COPY . .
 
 # Build statically linked binary without CGO
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-s -w" -o /app/teslamap ./cmd/teslamap
+RUN GOARM="${TARGETVARIANT#v}" CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags="-s -w" -o /app/teslamap ./cmd/teslamap
 
 # Final lightweight production image
-FROM alpine:3.20
+FROM alpine:3.21
 
-RUN apk add --no-cache ca-certificates tzdata
+RUN apk add --no-cache ca-certificates tzdata \
+ && adduser -D -H -u 1000 teslamap \
+ && mkdir -p /data \
+ && chown teslamap:teslamap /data
 
 WORKDIR /app
 
@@ -31,5 +39,10 @@ ENV MQTT_BROKER=tcp://mosquitto:1883
 ENV TESLAMATE_CAR_ID=1
 
 EXPOSE 8080
+
+USER teslamap
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT}/login" >/dev/null || exit 1
 
 ENTRYPOINT ["/app/teslamap"]
