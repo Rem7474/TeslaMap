@@ -95,6 +95,26 @@
     return { index: best.index, next: best.t <= 0.001 ? best.index : best.index + 1 };
   }
 
+  // Splits a [lat, lon] track into contiguous segments whenever consecutive points
+  // jump further than maxGapMeters (e.g. safe zone crossing or separate trips).
+  function splitTrack(points, maxGapMeters) {
+    if (!points || points.length < 2) return [];
+    const segments = [];
+    let current = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const prev = points[i - 1];
+      const next = points[i];
+      if (distanceMeters({ lat: prev[0], lon: prev[1] }, { lat: next[0], lon: next[1] }) > maxGapMeters) {
+        if (current.length > 1) segments.push(current);
+        current = [next];
+      } else {
+        current.push(next);
+      }
+    }
+    if (current.length > 1) segments.push(current);
+    return segments;
+  }
+
   // Sun elevation and compass azimuth in degrees (same model as Météo solaire 3D)
   function sunPosition(timeMs, lat, lon) {
     const d = new Date(timeMs);
@@ -113,5 +133,5 @@
     };
   }
 
-  root.TMMotion = { clamp, smooth, shortestTurn, distanceMeters, createTracker, routeAhead, sunPosition };
+  root.TMMotion = { clamp, smooth, shortestTurn, distanceMeters, createTracker, routeAhead, splitTrack, sunPosition };
 })(globalThis);

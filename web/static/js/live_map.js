@@ -3,9 +3,10 @@
   const token = window.TESLAMAP_TOKEN;
   if (!token) return;
 
-  const { createTracker, routeAhead } = TMMotion;
+  const { createTracker, distanceMeters, routeAhead } = TMMotion;
   const tracker = createTracker();
   const MOVING_METERS = 3;
+  const TAIL_MAX_GAP_METERS = 500;
 
   let view = null;
   let currentPose = null;
@@ -60,7 +61,9 @@
 
     // The traveled line ends at the animated car, not at the latest server point
     const done = traveledCoords.length > 1 ? traveledCoords.length - 1 : traveledCoords.length;
-    view.setTail(done > 0 ? [traveledCoords[done - 1], here] : []);
+    const lastPt = done > 0 ? traveledCoords[done - 1] : null;
+    const connectTail = lastPt && distanceMeters({ lat: lastPt[0], lon: lastPt[1] }, pose) <= TAIL_MAX_GAP_METERS;
+    view.setTail(connectTail ? [lastPt, here] : []);
 
     if (fullRouteCoords.length > 1) {
       const ahead = routeAhead(pose, fullRouteCoords, lastRouteIdx);
@@ -83,11 +86,17 @@
     animFrameId = !pose.done || turning ? requestAnimationFrame(step) : null;
   }
 
-  function moveVehicle(lat, lon, heading) {
+  function moveVehicle(lat, lon, heading, isDriving) {
     const now = performance.now();
     const update = tracker.setTarget(lat, lon, heading, now);
     if (update.changed) {
-      moving = !update.snapped && update.meters > MOVING_METERS;
+      if (update.snapped) {
+        moving = false;
+      } else if (update.meters > MOVING_METERS) {
+        moving = true;
+      } else if (!isDriving) {
+        moving = false;
+      }
     }
     const pose = tracker.sample(now);
     if (firstFix || (update.snapped && autoFollow)) {
@@ -289,7 +298,7 @@
     } else {
       if (elSafeZoneAlert) elSafeZoneAlert.style.display = 'none';
       if (data.latitude != null && data.longitude != null && (data.latitude !== 0 || data.longitude !== 0)) {
-        moveVehicle(data.latitude, data.longitude, data.heading);
+        moveVehicle(data.latitude, data.longitude, data.heading, data.state === 'driving');
       }
     }
 

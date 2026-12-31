@@ -1,9 +1,10 @@
 // TeslaMap - Map rendering and camera (MapLibre GL)
 (function (root) {
-  const { shortestTurn, sunPosition } = root.TMMotion;
+  const { shortestTurn, splitTrack, sunPosition } = root.TMMotion;
   const PITCH_3D = 68;          // high enough for the horizon and sky to show
   const ZOOM = { '2d': 15, '3d': 16.3 };
   const MODE_KEY = 'teslamap_map_mode';
+  const TRACK_GAP_METERS = 500;
 
   const lngLat = p => [p[1], p[0]];
   const lineData = points => ({
@@ -12,6 +13,15 @@
       ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: points.map(lngLat) } }]
       : []
   });
+  const traveledData = points => {
+    const segments = splitTrack(points, TRACK_GAP_METERS);
+    return {
+      type: 'FeatureCollection',
+      features: segments.length > 0
+        ? [{ type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: segments.map(seg => seg.map(lngLat)) } }]
+        : []
+    };
+  };
 
   function zoneData(zones) {
     return {
@@ -212,7 +222,7 @@
         showDestination();
       },
 
-      setTraveled(points) { setData('traveled', lineData(points)); },
+      setTraveled(points) { setData('traveled', traveledData(points)); },
       setTail(points) { setData('traveled-tail', lineData(points)); },
       setRoute(points) { setData('route', lineData(points)); },
       setRouteHead(points) { setData('route-head', lineData(points)); },
