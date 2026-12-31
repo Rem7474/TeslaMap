@@ -1,0 +1,17 @@
+.git
+.github
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+bin/
+dist/
+docs/
+node_modules/
+scripts/
+tests/
+README.md
+docker-compose*.yml
+sonar-project.properties
+.sonarcloud.properties

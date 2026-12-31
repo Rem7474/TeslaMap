@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   test:
     name: Verify Tests Before Release
@@ -54,6 +58,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
+        if: startsWith(github.ref, 'refs/tags/')
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -72,11 +77,11 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
 
       - name: Build and push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64,linux/arm/v7
-          push: true
+          push: ${{ startsWith(github.ref, 'refs/tags/') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -98,22 +103,24 @@ jobs:
           go-version: '1.25'
           cache: true
 
-      - name: Build cross-platform binaries
+      - name: Build cross-platform binaries & checksums
         run: |
           mkdir -p dist
           LDFLAGS="-s -w"
 
           # Linux amd64, arm64, armv7
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags="$LDFLAGS" -o dist/teslamap-linux-amd64 ./cmd/teslamap
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -ldflags="$LDFLAGS" -o dist/teslamap-linux-arm64 ./cmd/teslamap
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -ldflags="$LDFLAGS" -o dist/teslamap-linux-armv7 ./cmd/teslamap
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o dist/teslamap-linux-amd64 ./cmd/teslamap
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="$LDFLAGS" -o dist/teslamap-linux-arm64 ./cmd/teslamap
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags="$LDFLAGS" -o dist/teslamap-linux-armv7 ./cmd/teslamap
 
           # Windows amd64
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="$LDFLAGS" -o dist/teslamap-windows-amd64.exe ./cmd/teslamap
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o dist/teslamap-windows-amd64.exe ./cmd/teslamap
 
           # macOS amd64, arm64 (Apple Silicon)
-          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -ldflags="$LDFLAGS" -o dist/teslamap-darwin-amd64 ./cmd/teslamap
-          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -ldflags="$LDFLAGS" -o dist/teslamap-darwin-arm64 ./cmd/teslamap
+          CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags="$LDFLAGS" -o dist/teslamap-darwin-amd64 ./cmd/teslamap
+          CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="$LDFLAGS" -o dist/teslamap-darwin-arm64 ./cmd/teslamap
+
+          (cd dist && sha256sum teslamap-* > SHA256SUMS.txt)
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -125,6 +132,7 @@ jobs:
   screenshots:
     name: Capture & Update Documentation Screenshots
     needs: test
+    if: github.event_name == 'workflow_dispatch' || !contains(github.ref_name, '-')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -178,6 +186,7 @@ jobs:
           git add docs/screenshots/ README.md
           if ! git diff --cached --quiet; then
             git commit -m "chore(docs): auto-update release screenshots in README [skip ci]"
+            git pull --rebase origin main
             git push origin main
           else
             echo "Screenshots are up to date, nothing to commit."

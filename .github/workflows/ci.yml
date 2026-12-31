@@ -42,7 +42,25 @@ jobs:
         run: npm test
 
       - name: Verify Linux build
-        run: CGO_ENABLED=0 GOOS=linux go build -v -o /tmp/teslamap-linux ./cmd/teslamap
+        run: CGO_ENABLED=0 GOOS=linux go build -v -trimpath -o /tmp/teslamap-linux ./cmd/teslamap
 
       - name: Verify Windows build
-        run: CGO_ENABLED=0 GOOS=windows go build -v -o /tmp/teslamap-windows.exe ./cmd/teslamap
+        run: CGO_ENABLED=0 GOOS=windows go build -v -trimpath -o /tmp/teslamap-windows.exe ./cmd/teslamap
+
+  docker:
+    name: Verify Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build Docker image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
