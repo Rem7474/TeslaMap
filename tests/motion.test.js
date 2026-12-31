@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import '../web/static/js/motion.js';
 
-const { createTracker, routeAhead, shortestTurn, sunPosition } = globalThis.TMMotion;
+const { createTracker, routeAhead, shortestTurn, splitTrack, sunPosition } = globalThis.TMMotion;
 
 test('shortestTurn takes the short way across north', () => {
   assert.equal(shortestTurn(350, 10), 20);
@@ -48,6 +48,20 @@ test('routeAhead finds the next point in front of the car', () => {
   assert.deepEqual(routeAhead({ lat: 48.015, lon: 2 }, route, -1), { index: 1, next: 2 });
   // after a reset of the trip, the start of the route is found again
   assert.deepEqual(routeAhead({ lat: 48.001, lon: 2 }, route, 2), { index: 0, next: 1 });
+});
+
+test('splitTrack breaks the path across large jumps without bridging them', () => {
+  const track = [
+    [45.9000, 6.1300],
+    [45.9005, 6.1305],
+    // ~1.5 km jump (e.g. safe zone crossing or separate trip)
+    [45.9150, 6.1400],
+    [45.9155, 6.1405]
+  ];
+  const segments = splitTrack(track, 500);
+  assert.equal(segments.length, 2);
+  assert.equal(segments[0].length, 2);
+  assert.equal(segments[1].length, 2);
 });
 
 test('sunPosition gives a high southern sun at summer noon and a set sun at midnight', () => {

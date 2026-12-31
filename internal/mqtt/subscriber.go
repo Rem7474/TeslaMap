@@ -6,6 +6,7 @@ import (
 	"log"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	paho "github.com/eclipse/paho.mqtt.golang"
@@ -13,15 +14,27 @@ import (
 	"teslamap/internal/state"
 )
 
+const (
+	milesToKm          = 1.609344
+	legacyCoordFlushMs = 50 * time.Millisecond
+)
+
 type Subscriber struct {
 	client       paho.Client
 	stateManager *state.StateManager
 	cfg          *config.Config
 
-	currentLat     float64
-	currentLon     float64
-	currentHeading float64
-	currentSpeed   float64
+	mu                sync.Mutex
+	currentLat        float64
+	currentLon        float64
+	currentHeading    float64
+	currentSpeed      float64
+	hasLat            bool
+	hasLon            bool
+	usesLocationTopic bool
+	pendingLat        bool
+	pendingLon        bool
+	coordTimer        *time.Timer
 }
 
 func NewSubscriber(cfg *config.Config, sm *state.StateManager) *Subscriber {
@@ -71,9 +84,58 @@ func (s *Subscriber) Start() error {
 }
 
 func (s *Subscriber) Stop() {
+	s.mu.Lock()
+	if s.coordTimer != nil {
+		s.coordTimer.Stop()
+		s.coordTimer = nil
+	}
+	s.mu.Unlock()
 	if s.client != nil && s.client.IsConnected() {
 		s.client.Disconnect(250)
 	}
+}
+
+// flushLegacyCoords emits the buffered legacy latitude/longitude pair once both halves arrive
+// or after a short debounce window (when moving strictly N/S or E/W so only one coordinate changes).
+func (s *Subscriber) flushLegacyCoords() {
+	s.mu.Lock()
+	if s.coordTimer != nil {
+		s.coordTimer.Stop()
+		s.coordTimer = nil
+	}
+	if !s.hasLat || !s.hasLon || (!s.pendingLat && !s.pendingLon) {
+		s.mu.Unlock()
+		return
+	}
+	s.pendingLat = false
+	s.pendingLon = false
+	lat, lon, heading, speed := s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed
+	s.mu.Unlock()
+
+	s.stateManager.UpdateLocation(lat, lon, heading, speed)
+}
+
+func (s *Subscriber) scheduleLegacyFlushLocked() {
+	if !s.hasLat || !s.hasLon {
+		return
+	}
+	if s.pendingLat && s.pendingLon {
+		if s.coordTimer != nil {
+			s.coordTimer.Stop()
+			s.coordTimer = nil
+		}
+		s.pendingLat = false
+		s.pendingLon = false
+		lat, lon, heading, speed := s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed
+		s.mu.Unlock()
+		s.stateManager.UpdateLocation(lat, lon, heading, speed)
+		s.mu.Lock()
+		return
+	}
+	if s.coordTimer != nil {
+		s.coordTimer.Stop()
+	}
+	s.coordTimer = time.AfterFunc(legacyCoordFlushMs, s.flushLegacyCoords)
 }
 
 func (s *Subscriber) handleMessage(client paho.Client, msg paho.Message) {
@@ -89,23 +151,47 @@ func (s *Subscriber) handleMessage(client paho.Client, msg paho.Message) {
 	switch subTopic {
 	case "latitude":
 		if val, err := strconv.ParseFloat(payload, 64); err == nil {
-			s.currentLat = val
-			s.stateManager.UpdateLocation(s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed)
+			s.mu.Lock()
+			if !s.usesLocationTopic {
+				s.currentLat = val
+				s.hasLat = true
+				s.pendingLat = true
+				s.scheduleLegacyFlushLocked()
+			}
+			s.mu.Unlock()
 		}
 	case "longitude":
 		if val, err := strconv.ParseFloat(payload, 64); err == nil {
-			s.currentLon = val
-			s.stateManager.UpdateLocation(s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed)
+			s.mu.Lock()
+			if !s.usesLocationTopic {
+				s.currentLon = val
+				s.hasLon = true
+				s.pendingLon = true
+				s.scheduleLegacyFlushLocked()
+			}
+			s.mu.Unlock()
 		}
 	case "heading":
 		if val, err := strconv.ParseFloat(payload, 64); err == nil {
+			s.mu.Lock()
 			s.currentHeading = val
-			s.stateManager.UpdateLocation(s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed)
+			ready := s.hasLat && s.hasLon
+			lat, lon, heading, speed := s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed
+			s.mu.Unlock()
+			if ready {
+				s.stateManager.UpdateLocation(lat, lon, heading, speed)
+			}
 		}
 	case "speed":
 		if val, err := strconv.ParseFloat(payload, 64); err == nil {
+			s.mu.Lock()
 			s.currentSpeed = val
-			s.stateManager.UpdateLocation(s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed)
+			ready := s.hasLat && s.hasLon
+			lat, lon, heading, speed := s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed
+			s.mu.Unlock()
+			if ready {
+				s.stateManager.UpdateLocation(lat, lon, heading, speed)
+			}
 		}
 	case "battery_level":
 		if val, err := strconv.ParseFloat(payload, 64); err == nil {
@@ -120,19 +206,36 @@ func (s *Subscriber) handleMessage(client paho.Client, msg paho.Message) {
 	case "geofence":
 		s.stateManager.UpdateTeslaMateGeofence(payload)
 	case "location":
-		// Support JSON location payload if published
+		// TeslaMate publishes {"latitude": ..., "longitude": ...} without heading/speed;
+		// use pointers so missing fields never zero out currentHeading or currentSpeed.
 		var loc struct {
-			Latitude  float64 `json:"latitude"`
-			Longitude float64 `json:"longitude"`
-			Heading   float64 `json:"heading"`
-			Speed     float64 `json:"speed"`
+			Latitude  *float64 `json:"latitude"`
+			Longitude *float64 `json:"longitude"`
+			Heading   *float64 `json:"heading"`
+			Speed     *float64 `json:"speed"`
 		}
-		if err := json.Unmarshal(msg.Payload(), &loc); err == nil {
-			s.currentLat = loc.Latitude
-			s.currentLon = loc.Longitude
-			s.currentHeading = loc.Heading
-			s.currentSpeed = loc.Speed
-			s.stateManager.UpdateLocation(loc.Latitude, loc.Longitude, loc.Heading, loc.Speed)
+		if err := json.Unmarshal(msg.Payload(), &loc); err == nil && loc.Latitude != nil && loc.Longitude != nil {
+			s.mu.Lock()
+			if s.coordTimer != nil {
+				s.coordTimer.Stop()
+				s.coordTimer = nil
+			}
+			s.usesLocationTopic = true
+			s.pendingLat = false
+			s.pendingLon = false
+			s.currentLat = *loc.Latitude
+			s.currentLon = *loc.Longitude
+			s.hasLat = true
+			s.hasLon = true
+			if loc.Heading != nil {
+				s.currentHeading = *loc.Heading
+			}
+			if loc.Speed != nil {
+				s.currentSpeed = *loc.Speed
+			}
+			lat, lon, heading, speed := s.currentLat, s.currentLon, s.currentHeading, s.currentSpeed
+			s.mu.Unlock()
+			s.stateManager.UpdateLocation(lat, lon, heading, speed)
 		}
 	case "active_route":
 		if payload == "" || payload == "null" {
@@ -140,20 +243,41 @@ func (s *Subscriber) handleMessage(client paho.Client, msg paho.Message) {
 			return
 		}
 		var route struct {
-			Destination       string  `json:"destination"`
-			Latitude          float64 `json:"latitude"`
-			Longitude         float64 `json:"longitude"`
-			MinutesToArrival  float64 `json:"minutes_to_arrival"`
-			DistanceToArrival float64 `json:"distance_to_arrival"`
-			EnergyAtArrival   float64 `json:"energy_at_arrival"`
+			Destination string  `json:"destination"`
+			Latitude    float64 `json:"latitude"`
+			Longitude   float64 `json:"longitude"`
+			Location    *struct {
+				Latitude  float64 `json:"latitude"`
+				Longitude float64 `json:"longitude"`
+			} `json:"location"`
+			MinutesToArrival  float64  `json:"minutes_to_arrival"`
+			DistanceToArrival *float64 `json:"distance_to_arrival"`
+			MilesToArrival    *float64 `json:"miles_to_arrival"`
+			EnergyAtArrival   float64  `json:"energy_at_arrival"`
+			Error             *string  `json:"error"`
 		}
 		if err := json.Unmarshal(msg.Payload(), &route); err == nil {
+			if route.Error != nil && *route.Error != "" && route.Destination == "" {
+				s.stateManager.UpdateActiveRoute("", 0, 0, 0, 0, 0)
+				return
+			}
+			lat, lon := route.Latitude, route.Longitude
+			if route.Location != nil && (route.Location.Latitude != 0 || route.Location.Longitude != 0) {
+				lat = route.Location.Latitude
+				lon = route.Location.Longitude
+			}
+			var distanceKm float64
+			if route.MilesToArrival != nil {
+				distanceKm = *route.MilesToArrival * milesToKm
+			} else if route.DistanceToArrival != nil {
+				distanceKm = *route.DistanceToArrival
+			}
 			s.stateManager.UpdateActiveRoute(
 				route.Destination,
-				route.Latitude,
-				route.Longitude,
+				lat,
+				lon,
 				route.MinutesToArrival,
-				route.DistanceToArrival,
+				distanceKm,
 				route.EnergyAtArrival,
 			)
 		}

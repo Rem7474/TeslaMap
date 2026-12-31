@@ -587,7 +587,7 @@ func (sm *StateManager) UpdateActiveRoute(destination string, lat, lon, minutes,
 }
 
 func (sm *StateManager) ensureRoutePolyline(startLat, startLon, destLat, destLon, targetDistanceKm, targetMinutes float64) {
-	if startLat == 0 && startLon == 0 {
+	if (startLat == 0 && startLon == 0) || (destLat == 0 && destLon == 0) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)

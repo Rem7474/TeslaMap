@@ -6,9 +6,39 @@ on:
       - 'v*'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  test:
+    name: Verify Tests Before Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25'
+          cache: true
+
+      - name: Run go vet & unit tests
+        run: |
+          go vet ./...
+          go test -race ./...
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run front-end tests
+        run: npm test
+
   docker:
     name: Build & Push Multi-Arch Docker Image
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,10 +65,11 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository }}
+          flavor: |
+            latest=auto
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
-            type=raw,value=latest,enable={{is_default_branch}}
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
@@ -53,6 +84,7 @@ jobs:
 
   binaries:
     name: Build & Publish Release Binaries
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -64,6 +96,7 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.25'
+          cache: true
 
       - name: Build cross-platform binaries
         run: |
@@ -91,6 +124,7 @@ jobs:
 
   screenshots:
     name: Capture & Update Documentation Screenshots
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -104,31 +138,37 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: '1.25'
+          cache: true
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
 
       - name: Install dependencies & Playwright Chromium
         run: |
           npm ci || npm install
           npx playwright install --with-deps chromium
 
-      - name: Build and start TeslaMap server in Simulation Mode
+      - name: Build, run Simulation Mode & capture fresh screenshots
+        env:
+          SIMULATION_MODE: "true"
+          ADMIN_PASSWORD: "admin123"
+          MAP_PROVIDER: "cartodb"
+          MAP_API_KEY: ${{ secrets.MAP_API_KEY }}
         run: |
           go build -o teslamap ./cmd/teslamap
-          SIMULATION_MODE=true ADMIN_PASSWORD=admin123 MAP_PROVIDER=cartodb MAP_API_KEY=cb1_3wf7_1_16659ed9a2d8323100b00606 ./teslamap &
+          ./teslamap &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
           for i in {1..30}; do
-            if curl -s http://localhost:8080/login > /dev/null; then
+            if curl -sf http://localhost:8080/login > /dev/null; then
               echo "TeslaMap server is ready on port 8080!"
               break
             fi
             sleep 1
           done
-
-      - name: Capture fresh screenshots
-        run: |
           node scripts/capture-screenshots.mjs
 
       - name: Commit and push updated screenshots to main

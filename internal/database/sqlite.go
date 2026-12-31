@@ -82,6 +82,13 @@ func Open(dbPath string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite error: %w", err)
 	}
+	// SQLite allows one writer at a time; serializing connections and enabling WAL + busy_timeout
+	// prevents SQLITE_BUSY errors under concurrent goroutines (SSE readers + expiry writers).
+	conn.SetMaxOpenConns(1)
+	if _, err := conn.Exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;`); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("configure sqlite pragmas error: %w", err)
+	}
 
 	db := &DB{conn: conn}
 	if err := db.migrate(); err != nil {
