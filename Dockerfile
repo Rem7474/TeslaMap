@@ -19,7 +19,7 @@ RUN GOARM="${TARGETVARIANT#v}" CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags="-s -w" -o /app/teslamap ./cmd/teslamap
 
 # Final lightweight production image
-FROM alpine:3.21
+FROM alpine:3.25
 
 RUN apk add --no-cache ca-certificates tzdata \
  && adduser -D -H -u 1000 teslamap \
