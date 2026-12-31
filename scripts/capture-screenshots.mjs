@@ -77,7 +77,14 @@ async function main() {
   // The live map needs WebGL, which headless Chromium provides through SwiftShader
   const browser = await chromium.launch({
     headless: true,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: ['--no-sandbox', '--disable-setuid-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+
+  const screenshotOpts = file => ({
+    path: path.join(OUTPUT_DIR, file),
+    fullPage: false,
+    animations: 'disabled',
+    timeout: 90000,
   });
 
   const urlObj = new URL(BASE_URL);
@@ -120,16 +127,13 @@ async function main() {
     console.log('Capturing live tracking (desktop)...');
     const contextDesktop = await browser.newContext({
       viewport: { width: 1280, height: 800 },
-      deviceScaleFactor: 2,
+      deviceScaleFactor: 1,
     });
     await freezeTelemetry(contextDesktop);
     const pageDesktop = await contextDesktop.newPage();
     await pageDesktop.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageDesktop);
-    await pageDesktop.screenshot({
-      path: path.join(OUTPUT_DIR, 'tracking-desktop.png'),
-      fullPage: false,
-    });
+    await pageDesktop.screenshot(screenshotOpts('tracking-desktop.png'));
     await contextDesktop.close();
 
     // B. Tracking Mobile
@@ -144,10 +148,7 @@ async function main() {
     const pageMobile = await contextMobile.newPage();
     await pageMobile.goto(`${BASE_URL}/share/${token}`, { waitUntil: 'load' });
     await waitForMap(pageMobile);
-    await pageMobile.screenshot({
-      path: path.join(OUTPUT_DIR, 'tracking-mobile.png'),
-      fullPage: false,
-    });
+    await pageMobile.screenshot(screenshotOpts('tracking-mobile.png'));
     await contextMobile.close();
   }
 
@@ -155,7 +156,7 @@ async function main() {
   console.log('Capturing admin dashboard (desktop)...');
   const contextAdminDesktop = await browser.newContext({
     viewport: { width: 1280, height: 950 },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: 1,
   });
   await contextAdminDesktop.addCookies([
     {
@@ -169,10 +170,7 @@ async function main() {
   const pageAdminDesktop = await contextAdminDesktop.newPage();
   await pageAdminDesktop.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
   await waitForPreview(pageAdminDesktop);
-  await pageAdminDesktop.screenshot({
-    path: path.join(OUTPUT_DIR, 'admin-desktop.png'),
-    fullPage: false,
-  });
+  await pageAdminDesktop.screenshot(screenshotOpts('admin-desktop.png'));
   await contextAdminDesktop.close();
 
   // D. Admin Mobile
@@ -195,10 +193,7 @@ async function main() {
   const pageAdminMobile = await contextAdminMobile.newPage();
   await pageAdminMobile.goto(`${BASE_URL}/admin`, { waitUntil: 'load' });
   await waitForPreview(pageAdminMobile);
-  await pageAdminMobile.screenshot({
-    path: path.join(OUTPUT_DIR, 'admin-mobile.png'),
-    fullPage: false,
-  });
+  await pageAdminMobile.screenshot(screenshotOpts('admin-mobile.png'));
   await contextAdminMobile.close();
 
   await browser.close();
