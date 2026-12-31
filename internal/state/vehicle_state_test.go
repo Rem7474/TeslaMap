@@ -244,15 +244,26 @@ func TestAutoExpire_FreeDrivingGracePeriod(t *testing.T) {
 	sm.UpdateState("parked")
 
 	// Immediately, link must still be active (grace period)
-	reloaded, _ := db.GetSharedLinkByToken(link.Token)
+	reloaded, err := db.GetSharedLinkByToken(link.Token)
+	if err != nil || reloaded == nil {
+		t.Fatalf("failed to fetch link during grace period: %v", err)
+	}
 	if !reloaded.IsActive {
 		t.Errorf("expected link to stay active during grace period")
 	}
 
-	// Wait for grace timer to fire (80ms > 50ms)
-	time.Sleep(80 * time.Millisecond)
-
-	reloaded, _ = db.GetSharedLinkByToken(link.Token)
+	// Wait for grace timer to fire (poll up to 500ms to avoid flakiness under -race)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		reloaded, err = db.GetSharedLinkByToken(link.Token)
+		if err != nil || reloaded == nil {
+			t.Fatalf("failed to fetch link after grace period: %v", err)
+		}
+		if !reloaded.IsActive {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 	if reloaded.IsActive {
 		t.Errorf("expected link to expire after grace period elapsed")
 	}
@@ -288,7 +299,10 @@ func TestAutoExpire_FreeDrivingResumesDrivingCancelsGraceTimer(t *testing.T) {
 	// Wait past initial 100ms (120ms total)
 	time.Sleep(90 * time.Millisecond)
 
-	reloaded, _ := db.GetSharedLinkByToken(link.Token)
+	reloaded, err := db.GetSharedLinkByToken(link.Token)
+	if err != nil || reloaded == nil {
+		t.Fatalf("failed to fetch link after resume: %v", err)
+	}
 	if !reloaded.IsActive {
 		t.Errorf("expected link to remain active because driving resumed before grace timer fired")
 	}
